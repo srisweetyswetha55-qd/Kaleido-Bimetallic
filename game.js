@@ -1,6 +1,89 @@
 "use strict";
 
 /**
+ * Organizes and loads image/sprite assets with loading state tracking
+ * and graceful fallback handling for missing assets.
+ */
+class AssetManager {
+  constructor() {
+    this.assets = new Map();
+    this.errors = new Map();
+    this.state = "idle"; // "idle" | "loading" | "ready" | "error"
+    this.loadedCount = 0;
+    this.totalCount = 0;
+  }
+
+  get progress() {
+    return this.totalCount === 0 ? 1 : this.loadedCount / this.totalCount;
+  }
+
+  async loadManifest(manifest = {}) {
+    const entries = Object.entries(manifest);
+    this.totalCount = entries.length;
+    this.loadedCount = 0;
+
+    if (this.totalCount === 0) {
+      this.state = "ready";
+      return;
+    }
+
+    this.state = "loading";
+
+    await Promise.all(
+      entries.map(([key, config]) => this.loadImage(key, config))
+    );
+
+    this.state = this.errors.size > 0 ? "error" : "ready";
+  }
+
+  loadImage(key, config) {
+    const src = typeof config === "string" ? config : config.src;
+    const meta = typeof config === "object" ? config : {};
+
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        this.assets.set(key, { img, ...meta });
+        this.loadedCount += 1;
+        resolve();
+      };
+      img.onerror = () => {
+        const msg = `Missing or failed asset: "${key}" (${src})`;
+        console.warn(msg);
+        this.errors.set(key, msg);
+        this.loadedCount += 1;
+        resolve();
+      };
+      img.src = src;
+    });
+  }
+
+  has(key) {
+    return this.assets.has(key);
+  }
+
+  get(key) {
+    return this.assets.get(key) || null;
+  }
+
+  drawSprite(ctx, key, x, y, w, h, frameIndex = 0) {
+    const entry = this.get(key);
+    if (!entry) return false;
+
+    const { img, frameWidth, frameHeight } = entry;
+    if (frameWidth && frameHeight) {
+      const cols = Math.max(1, Math.floor(img.width / frameWidth));
+      const sx = (frameIndex % cols) * frameWidth;
+      const sy = Math.floor(frameIndex / cols) * frameHeight;
+      ctx.drawImage(img, sx, sy, frameWidth, frameHeight, x, y, w, h);
+    } else {
+      ctx.drawImage(img, x, y, w, h);
+    }
+    return true;
+  }
+}
+
+/**
  * Tracks keyboard and mouse input state.
  */
 class InputHandler {
@@ -517,6 +600,7 @@ class Game {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.input = new InputHandler(canvas, Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
+    this.assets = new AssetManager();
     this.environment = new Environment(Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
     this.player = new Player(
       Game.LOGICAL_WIDTH / 2,
@@ -651,7 +735,11 @@ class Game {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  start() {
+  async start() {
+    await this.assets.loadManifest({
+      // Register optional external sprites/images here, e.g.:
+      // playerShard: { src: "assets/sprites/shard.png", frameWidth: 32, frameHeight: 32 }
+    });
     this.lastTime = performance.now();
     requestAnimationFrame((ts) => this.loop(ts));
   }
@@ -761,6 +849,14 @@ class Game {
     ctx.fillStyle = "rgba(243, 193, 166, 0.7)";
     ctx.font = "12px monospace";
     ctx.fillText(`FPS: ${this.fps}`, 18, Game.LOGICAL_HEIGHT - 16);
+    if (this.assets.errors.size > 0) {
+      ctx.fillStyle = "rgba(245, 158, 11, 0.8)";
+      ctx.fillText(
+        `Assets: ${this.assets.errors.size} fallback(s)`,
+        100,
+        Game.LOGICAL_HEIGHT - 16
+      );
+    }
   }
 }
 
