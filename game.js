@@ -1421,11 +1421,16 @@ class Game {
 
     this.setupCanvas();
     this.setupMenu();
+    this.setupStateOverlays();
     this.setupHUD();
     window.addEventListener("resize", () => this.setupCanvas());
     window.addEventListener("keydown", (e) => {
-      if (e.code === "Escape" && this.state === "playing") {
-        this.showMenu();
+      if (e.code === "Escape" || e.code === "KeyP") {
+        if (this.state === "playing") {
+          this.setState("paused");
+        } else if (this.state === "paused") {
+          this.setState("playing");
+        }
       }
     });
   }
@@ -1519,10 +1524,62 @@ class Game {
     this.hud.objective.textContent = this.objective;
   }
 
-  showMenu() {
-    this.state = "menu";
-    this.menuOverlay.classList.remove("hidden");
+  setupStateOverlays() {
+    this.overlays = {
+      menu: document.getElementById("mainMenu"),
+      paused: document.getElementById("pauseOverlay"),
+      victory: document.getElementById("victoryOverlay"),
+      gameover: document.getElementById("gameOverOverlay"),
+    };
+    this.victoryStats = document.getElementById("victoryStats");
+    this.gameOverStats = document.getElementById("gameOverStats");
+    this.nextLevelBtn = document.getElementById("nextLevelBtn");
+
+    document.getElementById("resumeBtn").addEventListener("click", () => this.setState("playing"));
+    document.getElementById("pauseRestartBtn").addEventListener("click", () => {
+      this.loadLevel(this.level);
+      this.setState("playing");
+    });
+    document.getElementById("pauseMenuBtn").addEventListener("click", () => this.setState("menu"));
+
+    this.nextLevelBtn.addEventListener("click", () => {
+      this.loadLevel(this.level + 1);
+      this.setState("playing");
+    });
+    document.getElementById("victoryRestartBtn").addEventListener("click", () => {
+      this.loadLevel(this.level);
+      this.setState("playing");
+    });
+    document.getElementById("victoryMenuBtn").addEventListener("click", () => this.setState("menu"));
+
+    document.getElementById("gameOverRestartBtn").addEventListener("click", () => {
+      this.loadLevel(this.level);
+      this.setState("playing");
+    });
+    document.getElementById("gameOverMenuBtn").addEventListener("click", () => this.setState("menu"));
+  }
+
+  setState(nextState) {
+    this.state = nextState;
+    if (this.overlays) {
+      Object.entries(this.overlays).forEach(([key, el]) => {
+        if (el) el.classList.toggle("hidden", key !== nextState);
+      });
+    }
+    if (nextState === "victory" && this.victoryStats) {
+      this.victoryStats.textContent = `Level ${this.level} Cleared — Score: ${this.score}`;
+      if (this.nextLevelBtn) {
+        this.nextLevelBtn.classList.toggle("hidden", this.level >= 2);
+      }
+    }
+    if (nextState === "gameover" && this.gameOverStats) {
+      this.gameOverStats.textContent = `Final Score: ${this.score}`;
+    }
     this.updateHUDVisibility();
+  }
+
+  showMenu() {
+    this.setState("menu");
   }
 
   setupCanvas() {
@@ -1694,11 +1751,10 @@ class Game {
       this.interactLatch = interactKey;
 
       this.updateTutorialVault();
-      if (this.vaultComplete && this.level === 1 && this.levelTransitionTimer > 0) {
-        this.levelTransitionTimer -= dt;
-        if (this.levelTransitionTimer <= 0) {
-          this.loadLevel(2);
-        }
+      if (this.crystalStability <= 0) {
+        this.setState("gameover");
+      } else if (this.vaultComplete) {
+        this.setState("victory");
       }
       this.updateHUD();
     }
