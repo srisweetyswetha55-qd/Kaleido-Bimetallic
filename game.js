@@ -1579,7 +1579,14 @@ class Game {
     }
     if (nextState === "victory" && this.victoryStats) {
       this.markLevelComplete(this.level, this.score);
-      this.victoryStats.textContent = `Level ${this.level} Cleared — Score: ${this.score}`;
+      const titleEl = this.overlays.victory.querySelector(".menu-title");
+      if (this.level === 5) {
+        if (titleEl) titleEl.textContent = "Grand Victory!";
+        this.victoryStats.textContent = `All 5 Vaults Mastered — Final Score: ${this.score}`;
+      } else {
+        if (titleEl) titleEl.textContent = "Victory!";
+        this.victoryStats.textContent = `Level ${this.level} Cleared — Score: ${this.score}`;
+      }
       if (this.nextLevelBtn) {
         this.nextLevelBtn.classList.toggle("hidden", this.level >= 5);
       }
