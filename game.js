@@ -1277,6 +1277,7 @@ class Game {
     this.crystalStability = 100;
     this.tutorialStep = 0;
     this.vaultComplete = false;
+    this.levelTransitionTimer = 0;
     this.objective = "Step 1/4: Align all symmetry shards (Space / Click)";
 
     this.setupCanvas();
@@ -1542,7 +1543,63 @@ class Game {
       this.interactLatch = interactKey;
 
       this.updateTutorialVault();
+      if (this.vaultComplete && this.level === 1 && this.levelTransitionTimer > 0) {
+        this.levelTransitionTimer -= dt;
+        if (this.levelTransitionTimer <= 0) {
+          this.loadLevel(2);
+        }
+      }
       this.updateHUD();
+    }
+  }
+
+  loadLevel(levelNum) {
+    this.level = levelNum;
+    this.vaultComplete = false;
+    this.levelTransitionTimer = 0;
+    this.elapsedTime = 0;
+    this.crystalStability = 100;
+    this.player.x = Game.LOGICAL_WIDTH / 2;
+    this.player.y = Game.LOGICAL_HEIGHT / 2;
+
+    if (levelNum === 1) {
+      this.levelName = "Tutorial Vault";
+      this.spawnShards();
+      this.circuit = new CircuitLatchSystem(Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
+      this.beam = new TiltingBeam(Game.LOGICAL_WIDTH / 2, 340);
+      this.obstacles = [
+        { x: 160, y: Game.LOGICAL_HEIGHT / 2, radius: 18 },
+        { x: Game.LOGICAL_WIDTH - 160, y: Game.LOGICAL_HEIGHT / 2, radius: 18 },
+      ];
+      this.objective = "Step 1/4: Align all symmetry shards (Space / Click)";
+    } else if (levelNum === 2) {
+      this.levelName = "Dual Target Vault";
+      const cx = Game.LOGICAL_WIDTH / 2;
+      const cy = Game.LOGICAL_HEIGHT / 2;
+      // 6 shards across split left/right lanes
+      this.shards = [
+        new SymmetryShard(170, 140, 4, 0),
+        new SymmetryShard(170, 270, 3, Math.PI / 6),
+        new SymmetryShard(170, 400, 6, 0),
+        new SymmetryShard(Game.LOGICAL_WIDTH - 170, 140, 4, Math.PI / 4),
+        new SymmetryShard(Game.LOGICAL_WIDTH - 170, 270, 3, 0),
+        new SymmetryShard(Game.LOGICAL_WIDTH - 170, 400, 6, Math.PI / 6),
+      ];
+      // Dual circuit targets (left & right lane latches)
+      this.circuit = new CircuitLatchSystem(Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
+      this.circuit.nodes = [
+        { x: 140, y: Game.LOGICAL_HEIGHT - 85, connected: false },
+        { x: 320, y: Game.LOGICAL_HEIGHT - 85, connected: false },
+        { x: Game.LOGICAL_WIDTH - 320, y: Game.LOGICAL_HEIGHT - 85, connected: false },
+        { x: Game.LOGICAL_WIDTH - 140, y: Game.LOGICAL_HEIGHT - 85, connected: false },
+      ];
+      // Split-lane central divider pillars
+      this.obstacles = [
+        { x: cx, y: cy - 95, radius: 20 },
+        { x: cx, y: cy + 95, radius: 20 },
+      ];
+      this.beam = new TiltingBeam(cx, 340, 240);
+      this.objective = "Level 2 (Dual Target): Align 6 split-lane shards & dual circuits";
     }
   }
 
@@ -1554,19 +1611,28 @@ class Game {
     const circuitDone = this.circuit.latched;
     const beamBalanced = this.beam.isBalanced;
 
-    if (!shardsDone) {
-      const left = this.shards.filter((s) => !s.aligned).length;
-      this.objective = `Step 1/4: Align symmetry shards (${left} left) — Space / Click`;
-    } else if (!heatOptimal && !circuitDone) {
-      this.objective = "Step 2/4: Reach OPTIMAL heat (30–69%) — Hold H / C";
-    } else if (!circuitDone) {
-      this.objective = "Step 3/4: Connect circuit nodes & activate the Latch";
-    } else if (!beamBalanced) {
-      this.objective = "Step 4/4: Balance the Tilting Beam in the center";
-    } else {
-      this.vaultComplete = true;
-      this.score += 1000;
-      this.objective = "Tutorial Vault Complete! +1000 pts — Chamber stabilized.";
+    if (this.level === 1) {
+      if (!shardsDone) {
+        const left = this.shards.filter((s) => !s.aligned).length;
+        this.objective = `Step 1/4: Align symmetry shards (${left} left) — Space / Click`;
+      } else if (!heatOptimal && !circuitDone) {
+        this.objective = "Step 2/4: Reach OPTIMAL heat (30–69%) — Hold H / C";
+      } else if (!circuitDone) {
+        this.objective = "Step 3/4: Connect circuit nodes & activate the Latch";
+      } else if (!beamBalanced) {
+        this.objective = "Step 4/4: Balance the Tilting Beam in the center";
+      } else {
+        this.vaultComplete = true;
+        this.levelTransitionTimer = 2.5;
+        this.score += 1000;
+        this.objective = "Tutorial Vault Complete! Advancing to Dual Target Vault...";
+      }
+    } else if (this.level === 2) {
+      if (shardsDone && circuitDone && beamBalanced) {
+        this.vaultComplete = true;
+        this.score += 2000;
+        this.objective = "Dual Target Vault Complete! +2000 pts!";
+      }
     }
   }
 
