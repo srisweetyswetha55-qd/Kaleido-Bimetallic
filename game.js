@@ -753,6 +753,108 @@ class CircuitLatchSystem {
 }
 
 /**
+ * Crystal payload with gravity, movement/impact detection,
+ * stability tracking, and player-activated damage prevention.
+ */
+class CrystalPayload {
+  constructor(x, y) {
+    this.x = x;
+    this.y = y;
+    this.vx = 0;
+    this.vy = 0;
+    this.radius = 20;
+    this.gravity = 140; // pixels/s^2
+    this.pedestalY = y + 48;
+    this.shieldTimer = 0;
+    this.damageFlash = 0;
+  }
+
+  activateShield() {
+    this.shieldTimer = 1.6;
+    this.vy = Math.min(this.vy, -45); // gentle upward cushion
+  }
+
+  update(dt, bounds, isCircuitLatched, onDamage) {
+    if (this.shieldTimer > 0) {
+      this.shieldTimer = Math.max(0, this.shieldTimer - dt);
+    }
+    if (this.damageFlash > 0) {
+      this.damageFlash = Math.max(0, this.damageFlash - dt);
+    }
+
+    // Apply gravity (reduced when shielded or circuit latched)
+    const gravScale = this.shieldTimer > 0 || isCircuitLatched ? 0.25 : 1;
+    this.vy += this.gravity * gravScale * dt;
+
+    // Air damping when shielded
+    if (this.shieldTimer > 0) {
+      this.vx *= Math.exp(-4 * dt);
+      this.vy *= Math.exp(-3 * dt);
+    }
+
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+
+    // Pedestal / floor collision & impact detection
+    const floorY = Math.min(this.pedestalY, bounds.height - this.radius - 20);
+    if (this.y >= floorY) {
+      const impactSpeed = Math.abs(this.vy);
+      this.y = floorY;
+      this.vy = 0;
+
+      // Damage prevention: no damage if shielded or impact is gentle
+      if (impactSpeed > 135 && this.shieldTimer <= 0 && !isCircuitLatched) {
+        this.damageFlash = 0.4;
+        if (onDamage) onDamage(Math.round((impactSpeed - 135) * 0.12));
+      }
+    }
+  }
+
+  render(ctx, px, py) {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+
+    // Damage prevention stasis shield
+    if (this.shieldTimer > 0) {
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius + 10, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(155, 89, 182, 0.2)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.8)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else if (Math.hypot(this.x - px, this.y - py) < 70) {
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius + 8, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(224, 159, 125, 0.55)";
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Crystal octahedron body
+    ctx.beginPath();
+    ctx.moveTo(0, -this.radius);
+    ctx.lineTo(this.radius * 0.72, 0);
+    ctx.lineTo(0, this.radius);
+    ctx.lineTo(-this.radius * 0.72, 0);
+    ctx.closePath();
+
+    ctx.fillStyle =
+      this.damageFlash > 0
+        ? "rgba(239, 68, 68, 0.65)"
+        : "rgba(155, 89, 182, 0.65)";
+    ctx.fill();
+    ctx.strokeStyle = this.damageFlash > 0 ? "#ef4444" : "#f3c1a6";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
+
+/**
  * Renders the stained glass rose windows, geometric patterns,
  * mechanical gears, and lighting/shadows.
  */
@@ -970,6 +1072,7 @@ class Game {
     this.environment = new Environment(Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
     this.bimetallic = new BimetallicMechanism(84, Game.LOGICAL_HEIGHT - 120);
     this.circuit = new CircuitLatchSystem(Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
+    this.crystal = new CrystalPayload(Game.LOGICAL_WIDTH / 2, 135);
     this.player = new Player(
       Game.LOGICAL_WIDTH / 2,
       Game.LOGICAL_HEIGHT / 2
@@ -1180,6 +1283,14 @@ class Game {
 
       this.bimetallic.update(dt, this.heatSystem.temperature);
       this.circuit.update(dt);
+      this.crystal.update(
+        dt,
+        { width: Game.LOGICAL_WIDTH, height: Game.LOGICAL_HEIGHT },
+        this.circuit.latched,
+        (dmg) => {
+          this.crystalStability = Math.max(0, this.crystalStability - dmg);
+        }
+      );
 
       this.player.update(dt, this.input, {
         width: Game.LOGICAL_WIDTH,
@@ -1194,6 +1305,10 @@ class Game {
       const clicked = this.input.consumeClick();
       if (clicked || (interactKey && !this.interactLatch)) {
         this.player.triggerPulse();
+        if (Math.hypot(this.crystal.x - this.player.x, this.crystal.y - this.player.y) < 70) {
+          this.crystal.activateShield();
+          this.crystalStability = Math.min(100, this.crystalStability + 4);
+        }
         const circuitResult = this.circuit.tryInteract(
           this.player.x,
           this.player.y,
@@ -1237,6 +1352,7 @@ class Game {
     if (this.state === "playing") {
       this.heatSystem.render(ctx, Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
       this.circuit.render(ctx, this.player.x, this.player.y);
+      this.crystal.render(ctx, this.player.x, this.player.y);
       this.bimetallic.render(ctx);
       const nearest = this.getNearestShard();
       for (const shard of this.shards) {
