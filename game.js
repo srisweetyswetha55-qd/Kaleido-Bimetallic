@@ -190,6 +190,120 @@ class Player {
 }
 
 /**
+ * Geometric shard with rotational symmetry axes and alignment detection.
+ */
+class SymmetryShard {
+  constructor(x, y, symmetryAxes = 4, targetAngle = 0) {
+    this.x = x;
+    this.y = y;
+    this.radius = 26;
+    this.symmetryAxes = symmetryAxes;
+    this.targetAngle = targetAngle;
+    // Start offset from target so player must align it
+    const step = (Math.PI * 2) / (symmetryAxes * 2);
+    this.angle = targetAngle + step * (1 + Math.floor(Math.random() * 2));
+    this.aligned = false;
+    this.flashTimer = 0;
+  }
+
+  getAlignmentError() {
+    const period = (Math.PI * 2) / this.symmetryAxes;
+    let diff = ((this.angle - this.targetAngle) % period + period) % period;
+    if (diff > period / 2) diff -= period;
+    return Math.abs(diff);
+  }
+
+  rotateStep(dir = 1) {
+    if (this.aligned) return false;
+    const step = (Math.PI * 2) / (this.symmetryAxes * 4);
+    this.angle += step * dir;
+    this.flashTimer = 0.2;
+
+    if (this.getAlignmentError() < 0.16) {
+      this.angle = this.targetAngle;
+      this.aligned = true;
+      this.flashTimer = 0.5;
+      return true; // newly aligned
+    }
+    return false;
+  }
+
+  update(dt) {
+    if (this.flashTimer > 0) {
+      this.flashTimer = Math.max(0, this.flashTimer - dt);
+    }
+  }
+
+  render(ctx, isHighlighted) {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+
+    // Target symmetry axis guide
+    ctx.save();
+    ctx.rotate(this.targetAngle);
+    ctx.strokeStyle = this.aligned
+      ? "rgba(251, 191, 36, 0.35)"
+      : "rgba(224, 159, 125, 0.22)";
+    ctx.setLineDash([4, 4]);
+    ctx.lineWidth = 1;
+    for (let i = 0; i < this.symmetryAxes; i++) {
+      const a = (i / this.symmetryAxes) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * (this.radius + 14), Math.sin(a) * (this.radius + 14));
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Highlight ring when player is in interaction range
+    if (isHighlighted && !this.aligned) {
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius + 8, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.7)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    // Alignment flash burst
+    if (this.flashTimer > 0) {
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius + (1 - this.flashTimer) * 18, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(251, 191, 36, ${this.flashTimer})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // Geometric polygon with `symmetryAxes` vertices
+    ctx.rotate(this.angle);
+    ctx.beginPath();
+    for (let i = 0; i < this.symmetryAxes; i++) {
+      const a = (i / this.symmetryAxes) * Math.PI * 2;
+      const r = this.radius;
+      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+
+    ctx.fillStyle = this.aligned
+      ? "rgba(245, 158, 11, 0.38)"
+      : "rgba(106, 44, 145, 0.45)";
+    ctx.fill();
+
+    ctx.strokeStyle = this.aligned ? "#fbbf24" : "#e09f7d";
+    ctx.lineWidth = this.aligned ? 2.5 : 1.75;
+    ctx.stroke();
+
+    // Inner symmetry core
+    ctx.beginPath();
+    ctx.arc(0, 0, 5, 0, Math.PI * 2);
+    ctx.fillStyle = this.aligned ? "#fbbf24" : "#9b59b6";
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
+/**
  * Renders the stained glass rose windows, geometric patterns,
  * mechanical gears, and lighting/shadows.
  */
@@ -409,6 +523,8 @@ class Game {
       Game.LOGICAL_HEIGHT / 2
     );
     this.interactLatch = false;
+    this.shards = [];
+    this.spawnShards();
     this.lastTime = 0;
     this.fps = 0;
     this.state = "menu"; // "menu" | "playing"
@@ -554,6 +670,33 @@ class Game {
     requestAnimationFrame((ts) => this.loop(ts));
   }
 
+  spawnShards() {
+    const cx = Game.LOGICAL_WIDTH / 2;
+    const cy = Game.LOGICAL_HEIGHT / 2;
+    const configs = [
+      { x: cx - 220, y: cy - 110, axes: 4, target: 0 },
+      { x: cx + 220, y: cy - 110, axes: 4, target: Math.PI / 4 },
+      { x: cx - 220, y: cy + 110, axes: 3, target: Math.PI / 6 },
+      { x: cx + 220, y: cy + 110, axes: 6, target: 0 },
+    ];
+    this.shards = configs.map(
+      (c) => new SymmetryShard(c.x, c.y, c.axes, c.target)
+    );
+  }
+
+  getNearestShard(maxDist = 68) {
+    let nearest = null;
+    let best = maxDist;
+    for (const shard of this.shards) {
+      const d = Math.hypot(shard.x - this.player.x, shard.y - this.player.y);
+      if (d < best) {
+        best = d;
+        nearest = shard;
+      }
+    }
+    return nearest;
+  }
+
   update(dt) {
     if (this.animateBackground) {
       this.environment.update(dt);
@@ -565,10 +708,27 @@ class Game {
         height: Game.LOGICAL_HEIGHT,
       });
 
+      for (const shard of this.shards) {
+        shard.update(dt);
+      }
+
       const interactKey = this.input.isDown("Space") || this.input.isDown("KeyF");
       const clicked = this.input.consumeClick();
       if (clicked || (interactKey && !this.interactLatch)) {
         this.player.triggerPulse();
+        const nearest = this.getNearestShard();
+        if (nearest && !nearest.aligned) {
+          const newlyAligned = nearest.rotateStep(1);
+          if (newlyAligned) {
+            this.score += 250;
+            this.crystalStability = Math.min(100, this.crystalStability + 5);
+            const remaining = this.shards.filter((s) => !s.aligned).length;
+            this.objective =
+              remaining === 0
+                ? "All shards aligned! Rose core stabilized."
+                : `Align remaining symmetry shards (${remaining} left)`;
+          }
+        }
       }
       this.interactLatch = interactKey;
 
@@ -582,6 +742,10 @@ class Game {
 
     this.renderEnvironment(ctx);
     if (this.state === "playing") {
+      const nearest = this.getNearestShard();
+      for (const shard of this.shards) {
+        shard.render(ctx, shard === nearest);
+      }
       this.player.render(ctx);
       if (this.showHUD) {
         this.renderHUD(ctx);
