@@ -1270,11 +1270,14 @@ class Game {
 
     // Gameplay HUD state
     this.level = 1;
+    this.levelName = "Tutorial Vault";
     this.score = 0;
     this.elapsedTime = 0;
     this.heatSystem = new HeatSystem(24);
     this.crystalStability = 100;
-    this.objective = "Stabilize the rose core & collect bimetallic shards";
+    this.tutorialStep = 0;
+    this.vaultComplete = false;
+    this.objective = "Step 1/4: Align all symmetry shards (Space / Click)";
 
     this.setupCanvas();
     this.setupMenu();
@@ -1538,7 +1541,32 @@ class Game {
       }
       this.interactLatch = interactKey;
 
+      this.updateTutorialVault();
       this.updateHUD();
+    }
+  }
+
+  updateTutorialVault() {
+    if (this.vaultComplete) return;
+
+    const shardsDone = this.shards.every((s) => s.aligned);
+    const heatOptimal = this.heatSystem.state === "OPTIMAL";
+    const circuitDone = this.circuit.latched;
+    const beamBalanced = this.beam.isBalanced;
+
+    if (!shardsDone) {
+      const left = this.shards.filter((s) => !s.aligned).length;
+      this.objective = `Step 1/4: Align symmetry shards (${left} left) — Space / Click`;
+    } else if (!heatOptimal && !circuitDone) {
+      this.objective = "Step 2/4: Reach OPTIMAL heat (30–69%) — Hold H / C";
+    } else if (!circuitDone) {
+      this.objective = "Step 3/4: Connect circuit nodes & activate the Latch";
+    } else if (!beamBalanced) {
+      this.objective = "Step 4/4: Balance the Tilting Beam in the center";
+    } else {
+      this.vaultComplete = true;
+      this.score += 1000;
+      this.objective = "Tutorial Vault Complete! +1000 pts — Chamber stabilized.";
     }
   }
 
