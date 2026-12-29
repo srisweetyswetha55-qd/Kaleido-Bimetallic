@@ -1571,7 +1571,7 @@ class Game {
     if (nextState === "victory" && this.victoryStats) {
       this.victoryStats.textContent = `Level ${this.level} Cleared — Score: ${this.score}`;
       if (this.nextLevelBtn) {
-        this.nextLevelBtn.classList.toggle("hidden", this.level >= 3);
+        this.nextLevelBtn.classList.toggle("hidden", this.level >= 4);
       }
     }
     if (nextState === "gameover" && this.gameOverStats) {
@@ -1683,6 +1683,14 @@ class Game {
         width: Game.LOGICAL_WIDTH,
         height: Game.LOGICAL_HEIGHT,
       });
+
+      // Update moving obstacles
+      for (const obs of this.obstacles) {
+        if (obs.speed) {
+          obs.x = obs.baseX + Math.sin(this.elapsedTime * obs.speed) * (obs.ampX || 0);
+          obs.y = obs.baseY + Math.sin(this.elapsedTime * obs.speed) * (obs.ampY || 0);
+        }
+      }
 
       // Collision detection & responses
       const playerRadius = this.player.size * 0.45;
@@ -1843,6 +1851,38 @@ class Game {
       this.beam = new TiltingBeam(cx, 355, 220);
       this.crystal = new CrystalPayload(cx, 115);
       this.objective = "Level 3 (Fractured Symmetry): Align 8 shards, 6 circuits & balance";
+    } else if (levelNum === 4) {
+      this.levelName = "Bimetallic Labyrinth";
+      const cx = Game.LOGICAL_WIDTH / 2;
+      const cy = Game.LOGICAL_HEIGHT / 2;
+      this.shards = [
+        new SymmetryShard(115, 115, 6, 0),
+        new SymmetryShard(250, 175, 5, Math.PI / 5),
+        new SymmetryShard(115, 340, 8, Math.PI / 8),
+        new SymmetryShard(260, 415, 4, Math.PI / 4),
+        new SymmetryShard(Game.LOGICAL_WIDTH - 115, 115, 6, Math.PI / 6),
+        new SymmetryShard(Game.LOGICAL_WIDTH - 250, 175, 5, 0),
+        new SymmetryShard(Game.LOGICAL_WIDTH - 115, 340, 8, 0),
+        new SymmetryShard(Game.LOGICAL_WIDTH - 260, 415, 4, 0),
+      ];
+      this.circuit = new CircuitLatchSystem(Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
+      this.circuit.nodes = [
+        { x: 110, y: Game.LOGICAL_HEIGHT - 80, connected: false },
+        { x: 230, y: Game.LOGICAL_HEIGHT - 80, connected: false },
+        { x: 350, y: Game.LOGICAL_HEIGHT - 80, connected: false },
+        { x: Game.LOGICAL_WIDTH - 350, y: Game.LOGICAL_HEIGHT - 80, connected: false },
+        { x: Game.LOGICAL_WIDTH - 230, y: Game.LOGICAL_HEIGHT - 80, connected: false },
+        { x: Game.LOGICAL_WIDTH - 110, y: Game.LOGICAL_HEIGHT - 80, connected: false },
+      ];
+      // Moving mechanical labyrinth obstacles
+      this.obstacles = [
+        { x: cx - 120, y: cy - 80, baseX: cx - 120, baseY: cy - 80, ampX: 0, ampY: 65, speed: 1.8, radius: 18 },
+        { x: cx + 120, y: cy - 80, baseX: cx + 120, baseY: cy - 80, ampX: 0, ampY: 65, speed: -1.8, radius: 18 },
+        { x: cx, y: cy + 10, baseX: cx, baseY: cy + 10, ampX: 90, ampY: 0, speed: 1.4, radius: 20 },
+      ];
+      this.beam = new TiltingBeam(cx, 360, 190);
+      this.crystal = new CrystalPayload(cx, 110);
+      this.objective = "Level 4 (Bimetallic Labyrinth): Dodge moving pillars, align & latch";
     }
   }
 
@@ -1881,6 +1921,12 @@ class Game {
         this.vaultComplete = true;
         this.score += 3000;
         this.objective = "Fractured Symmetry Complete! +3000 pts!";
+      }
+    } else if (this.level === 4) {
+      if (shardsDone && circuitDone && beamBalanced) {
+        this.vaultComplete = true;
+        this.score += 4000;
+        this.objective = "Bimetallic Labyrinth Complete! +4000 pts!";
       }
     }
   }
