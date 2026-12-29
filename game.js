@@ -305,8 +305,17 @@ class Game {
     this.animateBackground = true;
     this.showHUD = true;
 
+    // Gameplay HUD state
+    this.level = 1;
+    this.score = 0;
+    this.elapsedTime = 0;
+    this.heat = 24;
+    this.crystalStability = 100;
+    this.objective = "Stabilize the rose core & collect bimetallic shards";
+
     this.setupCanvas();
     this.setupMenu();
+    this.setupHUD();
     window.addEventListener("resize", () => this.setupCanvas());
     window.addEventListener("keydown", (e) => {
       if (e.code === "Escape" && this.state === "playing") {
@@ -331,6 +340,7 @@ class Game {
     playBtn.addEventListener("click", () => {
       this.state = "playing";
       mainMenu.classList.add("hidden");
+      this.updateHUDVisibility();
     });
 
     instructionsBtn.addEventListener("click", () => {
@@ -357,12 +367,55 @@ class Game {
 
     hudToggle.addEventListener("change", (e) => {
       this.showHUD = e.target.checked;
+      this.updateHUDVisibility();
     });
+  }
+
+  setupHUD() {
+    this.hud = {
+      root: document.getElementById("gameHud"),
+      level: document.getElementById("hudLevel"),
+      score: document.getElementById("hudScore"),
+      timer: document.getElementById("hudTimer"),
+      heatText: document.getElementById("hudHeatText"),
+      heatBar: document.getElementById("hudHeatBar"),
+      stabilityText: document.getElementById("hudStabilityText"),
+      stabilityBar: document.getElementById("hudStabilityBar"),
+      objective: document.getElementById("hudObjective"),
+    };
+    this.updateHUD();
+  }
+
+  updateHUDVisibility() {
+    if (!this.hud) return;
+    const visible = this.state === "playing" && this.showHUD;
+    this.hud.root.classList.toggle("hidden", !visible);
+  }
+
+  updateHUD() {
+    if (!this.hud) return;
+    const mins = String(Math.floor(this.elapsedTime / 60)).padStart(2, "0");
+    const secs = String(Math.floor(this.elapsedTime % 60)).padStart(2, "0");
+
+    this.hud.level.textContent = String(this.level).padStart(2, "0");
+    this.hud.score.textContent = String(this.score).padStart(5, "0");
+    this.hud.timer.textContent = `${mins}:${secs}`;
+
+    const heatVal = Math.max(0, Math.min(100, Math.round(this.heat)));
+    this.hud.heatText.textContent = `${heatVal}%`;
+    this.hud.heatBar.style.width = `${heatVal}%`;
+
+    const stabVal = Math.max(0, Math.min(100, Math.round(this.crystalStability)));
+    this.hud.stabilityText.textContent = `${stabVal}%`;
+    this.hud.stabilityBar.style.width = `${stabVal}%`;
+
+    this.hud.objective.textContent = this.objective;
   }
 
   showMenu() {
     this.state = "menu";
     this.menuOverlay.classList.remove("hidden");
+    this.updateHUDVisibility();
   }
 
   setupCanvas() {
@@ -396,10 +449,12 @@ class Game {
       this.environment.update(dt);
     }
     if (this.state === "playing") {
+      this.elapsedTime += dt;
       this.player.update(dt, this.input, {
         width: Game.LOGICAL_WIDTH,
         height: Game.LOGICAL_HEIGHT,
       });
+      this.updateHUD();
     }
   }
 
@@ -421,10 +476,9 @@ class Game {
   }
 
   renderHUD(ctx) {
-    ctx.fillStyle = "#f3c1a6";
-    ctx.font = "14px monospace";
-    ctx.fillText(`FPS: ${this.fps}`, 18, 28);
-    ctx.fillText("Move: WASD / Arrow Keys", 18, 48);
+    ctx.fillStyle = "rgba(243, 193, 166, 0.7)";
+    ctx.font = "12px monospace";
+    ctx.fillText(`FPS: ${this.fps}`, 18, Game.LOGICAL_HEIGHT - 16);
   }
 }
 

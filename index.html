@@ -11,6 +11,52 @@
   <main class="game-container">
     <canvas id="gameCanvas" width="960" height="540"></canvas>
 
+    <header id="gameHud" class="hud-overlay hidden" aria-label="Game HUD">
+      <div class="hud-top">
+        <div class="hud-group">
+          <div class="hud-badge">
+            <span class="hud-label">Level</span>
+            <span id="hudLevel" class="hud-value">01</span>
+          </div>
+          <div class="hud-badge">
+            <span class="hud-label">Score</span>
+            <span id="hudScore" class="hud-value">00000</span>
+          </div>
+          <div class="hud-badge">
+            <span class="hud-label">Time</span>
+            <span id="hudTimer" class="hud-value">00:00</span>
+          </div>
+        </div>
+
+        <div class="hud-meters">
+          <div class="hud-meter">
+            <div class="meter-header">
+              <span>Heat</span>
+              <span id="hudHeatText">24%</span>
+            </div>
+            <div class="meter-track">
+              <div id="hudHeatBar" class="meter-fill heat" style="width: 24%"></div>
+            </div>
+          </div>
+
+          <div class="hud-meter">
+            <div class="meter-header">
+              <span>Crystal Stability</span>
+              <span id="hudStabilityText">100%</span>
+            </div>
+            <div class="meter-track">
+              <div id="hudStabilityBar" class="meter-fill stability" style="width: 100%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-objective">
+        <span class="hud-label">Objective:</span>
+        <span id="hudObjective">Stabilize the rose core &amp; collect bimetallic shards</span>
+      </div>
+    </header>
+
     <section id="mainMenu" class="menu-overlay" aria-label="Main Menu">
       <div class="menu-card">
         <header class="menu-header">
