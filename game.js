@@ -1,11 +1,21 @@
 "use strict";
 
 /**
- * Tracks keyboard input state.
+ * Tracks keyboard and mouse input state.
  */
 class InputHandler {
-  constructor() {
+  constructor(canvas, logicalWidth, logicalHeight) {
+    this.canvas = canvas;
+    this.logicalWidth = logicalWidth;
+    this.logicalHeight = logicalHeight;
     this.keys = new Set();
+    this.mouse = {
+      x: logicalWidth / 2,
+      y: logicalHeight / 2,
+      moved: false,
+      clicked: false,
+      wheelDelta: 0,
+    };
 
     window.addEventListener("keydown", (e) => {
       if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
@@ -20,62 +30,161 @@ class InputHandler {
 
     window.addEventListener("blur", () => {
       this.keys.clear();
+      this.mouse.clicked = false;
     });
+
+    canvas.addEventListener("mousemove", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      this.mouse.x = ((e.clientX - rect.left) / rect.width) * this.logicalWidth;
+      this.mouse.y = ((e.clientY - rect.top) / rect.height) * this.logicalHeight;
+      this.mouse.moved = true;
+    });
+
+    canvas.addEventListener("mousedown", (e) => {
+      if (e.button === 0) {
+        this.mouse.clicked = true;
+      }
+    });
+
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      this.mouse.wheelDelta += Math.sign(e.deltaY);
+    }, { passive: false });
   }
 
   isDown(code) {
     return this.keys.has(code);
   }
+
+  consumeClick() {
+    const clicked = this.mouse.clicked;
+    this.mouse.clicked = false;
+    return clicked;
+  }
+
+  consumeWheel() {
+    const delta = this.mouse.wheelDelta;
+    this.mouse.wheelDelta = 0;
+    return delta;
+  }
 }
 
 /**
- * Represents the player-controlled 2D entity.
+ * Represents the player-controlled 2D bimetallic shard.
  */
 class Player {
   constructor(x, y, size = 32) {
     this.x = x;
     this.y = y;
     this.size = size;
-    this.speed = 260; // pixels per second
+    this.vx = 0;
+    this.vy = 0;
+    this.accel = 1800;
+    this.maxSpeed = 280;
+    this.friction = 10;
+    this.angle = 0;
+    this.rotSpeed = 3.2; // radians per second
     this.color = "#e09f7d";
+    this.pulseTimer = 0;
   }
 
   update(dt, input, bounds) {
-    let dx = 0;
-    let dy = 0;
+    let ax = 0;
+    let ay = 0;
 
-    if (input.isDown("ArrowLeft") || input.isDown("KeyA")) dx -= 1;
-    if (input.isDown("ArrowRight") || input.isDown("KeyD")) dx += 1;
-    if (input.isDown("ArrowUp") || input.isDown("KeyW")) dy -= 1;
-    if (input.isDown("ArrowDown") || input.isDown("KeyS")) dy += 1;
+    if (input.isDown("ArrowLeft") || input.isDown("KeyA")) ax -= 1;
+    if (input.isDown("ArrowRight") || input.isDown("KeyD")) ax += 1;
+    if (input.isDown("ArrowUp") || input.isDown("KeyW")) ay -= 1;
+    if (input.isDown("ArrowDown") || input.isDown("KeyS")) ay += 1;
 
-    // Normalize diagonal movement
-    if (dx !== 0 && dy !== 0) {
+    if (ax !== 0 && ay !== 0) {
       const inv = 1 / Math.SQRT2;
-      dx *= inv;
-      dy *= inv;
+      ax *= inv;
+      ay *= inv;
     }
 
-    this.x += dx * this.speed * dt;
-    this.y += dy * this.speed * dt;
+    // Smooth acceleration & damping
+    this.vx += ax * this.accel * dt;
+    this.vy += ay * this.accel * dt;
+
+    const damping = Math.exp(-this.friction * dt);
+    if (ax === 0) this.vx *= damping;
+    if (ay === 0) this.vy *= damping;
+
+    const speed = Math.hypot(this.vx, this.vy);
+    if (speed > this.maxSpeed) {
+      this.vx = (this.vx / speed) * this.maxSpeed;
+      this.vy = (this.vy / speed) * this.maxSpeed;
+    }
+
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
 
     // Clamp to canvas bounds
-    this.x = Math.max(0, Math.min(bounds.width - this.size, this.x));
-    this.y = Math.max(0, Math.min(bounds.height - this.size, this.y));
+    const half = this.size / 2;
+    this.x = Math.max(half + 12, Math.min(bounds.width - half - 12, this.x));
+    this.y = Math.max(half + 12, Math.min(bounds.height - half - 12, this.y));
+
+    // Shard rotation: keyboard Q/E + mouse wheel + mouse aim
+    if (input.isDown("KeyQ")) this.angle -= this.rotSpeed * dt;
+    if (input.isDown("KeyE")) this.angle += this.rotSpeed * dt;
+
+    const wheel = input.consumeWheel();
+    if (wheel !== 0) {
+      this.angle += wheel * 0.25;
+    } else if (input.mouse.moved && !input.isDown("KeyQ") && !input.isDown("KeyE")) {
+      this.angle = Math.atan2(input.mouse.y - this.y, input.mouse.x - this.x);
+    }
+
+    if (this.pulseTimer > 0) {
+      this.pulseTimer = Math.max(0, this.pulseTimer - dt);
+    }
+  }
+
+  triggerPulse() {
+    this.pulseTimer = 0.35;
   }
 
   render(ctx) {
     ctx.save();
+    ctx.translate(this.x, this.y);
+
+    // Interaction pulse ring
+    if (this.pulseTimer > 0) {
+      const progress = 1 - this.pulseTimer / 0.35;
+      const radius = this.size * (0.8 + progress * 1.6);
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(251, 191, 36, ${1 - progress})`;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+
+    ctx.rotate(this.angle);
+
     // Soft drop shadow
     ctx.fillStyle = "rgba(18, 9, 24, 0.55)";
-    ctx.fillRect(this.x + 4, this.y + 6, this.size, this.size);
+    ctx.beginPath();
+    ctx.moveTo(this.size * 0.65 + 3, 4);
+    ctx.lineTo(-this.size * 0.45 + 3, -this.size * 0.42 + 4);
+    ctx.lineTo(-this.size * 0.25 + 3, 4);
+    ctx.lineTo(-this.size * 0.45 + 3, this.size * 0.42 + 4);
+    ctx.closePath();
+    ctx.fill();
 
-    // Bimetallic body with rose gold & amber trim
+    // Bimetallic diamond shard body
     ctx.fillStyle = this.color;
-    ctx.fillRect(this.x, this.y, this.size, this.size);
+    ctx.beginPath();
+    ctx.moveTo(this.size * 0.65, 0);
+    ctx.lineTo(-this.size * 0.45, -this.size * 0.42);
+    ctx.lineTo(-this.size * 0.25, 0);
+    ctx.lineTo(-this.size * 0.45, this.size * 0.42);
+    ctx.closePath();
+    ctx.fill();
+
     ctx.strokeStyle = "#fbbf24";
     ctx.lineWidth = 2;
-    ctx.strokeRect(this.x + 1, this.y + 1, this.size - 2, this.size - 2);
+    ctx.stroke();
     ctx.restore();
   }
 }
@@ -293,12 +402,13 @@ class Game {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
-    this.input = new InputHandler();
+    this.input = new InputHandler(canvas, Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
     this.environment = new Environment(Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
     this.player = new Player(
-      Game.LOGICAL_WIDTH / 2 - 16,
-      Game.LOGICAL_HEIGHT / 2 - 16
+      Game.LOGICAL_WIDTH / 2,
+      Game.LOGICAL_HEIGHT / 2
     );
+    this.interactLatch = false;
     this.lastTime = 0;
     this.fps = 0;
     this.state = "menu"; // "menu" | "playing"
@@ -454,6 +564,14 @@ class Game {
         width: Game.LOGICAL_WIDTH,
         height: Game.LOGICAL_HEIGHT,
       });
+
+      const interactKey = this.input.isDown("Space") || this.input.isDown("KeyF");
+      const clicked = this.input.consumeClick();
+      if (clicked || (interactKey && !this.interactLatch)) {
+        this.player.triggerPulse();
+      }
+      this.interactLatch = interactKey;
+
       this.updateHUD();
     }
   }
