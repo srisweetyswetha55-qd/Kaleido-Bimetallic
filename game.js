@@ -855,6 +855,104 @@ class CrystalPayload {
 }
 
 /**
+ * Rotating balance beam with torque/weight calculation, angle detection,
+ * crystal balancing feedback, and smooth mechanical animations.
+ */
+class TiltingBeam {
+  constructor(x, y, width = 260) {
+    this.x = x;
+    this.y = y;
+    this.width = width;
+    this.angle = 0.14; // slight initial tilt
+    this.angularVelocity = 0;
+    this.maxAngle = 0.42;
+    this.isBalanced = false;
+  }
+
+  update(dt, playerX, playerY) {
+    const halfW = this.width / 2;
+    let torque = 0;
+
+    // Player weight contribution when near the beam
+    const dx = playerX - this.x;
+    const dy = Math.abs(playerY - this.y);
+    if (Math.abs(dx) <= halfW + 16 && dy < 48) {
+      torque += (dx / halfW) * 1.6;
+    }
+
+    // Subtle restoring spring toward level + angular damping
+    const restoring = -this.angle * 1.8;
+    this.angularVelocity += (torque + restoring) * dt;
+    this.angularVelocity *= Math.exp(-3.2 * dt);
+    this.angle += this.angularVelocity * dt;
+
+    // Clamp to mechanical stops
+    if (this.angle > this.maxAngle) {
+      this.angle = this.maxAngle;
+      this.angularVelocity = 0;
+    } else if (this.angle < -this.maxAngle) {
+      this.angle = -this.maxAngle;
+      this.angularVelocity = 0;
+    }
+
+    this.isBalanced = Math.abs(this.angle) < 0.06;
+  }
+
+  render(ctx) {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+
+    // Fulcrum base
+    ctx.beginPath();
+    ctx.moveTo(0, 4);
+    ctx.lineTo(-16, 28);
+    ctx.lineTo(16, 28);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(43, 22, 56, 0.9)";
+    ctx.fill();
+    ctx.strokeStyle = "#c97b63";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Rotating beam
+    ctx.save();
+    ctx.rotate(this.angle);
+
+    const halfW = this.width / 2;
+    ctx.fillStyle = this.isBalanced
+      ? "rgba(245, 158, 11, 0.35)"
+      : "rgba(106, 44, 145, 0.45)";
+    ctx.strokeStyle = this.isBalanced ? "#fbbf24" : "#e09f7d";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(-halfW, -6, this.width, 12, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // End-cap weight pans
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(side * (halfW - 10), 0, 7, 0, Math.PI * 2);
+      ctx.fillStyle = this.isBalanced ? "#fbbf24" : "#c97b63";
+      ctx.fill();
+    }
+
+    ctx.restore();
+
+    // Center pivot jewel
+    ctx.beginPath();
+    ctx.arc(0, 0, 6, 0, Math.PI * 2);
+    ctx.fillStyle = this.isBalanced ? "#fbbf24" : "#9b59b6";
+    ctx.fill();
+    ctx.strokeStyle = "#f3c1a6";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
+
+/**
  * Renders the stained glass rose windows, geometric patterns,
  * mechanical gears, and lighting/shadows.
  */
@@ -1073,6 +1171,7 @@ class Game {
     this.bimetallic = new BimetallicMechanism(84, Game.LOGICAL_HEIGHT - 120);
     this.circuit = new CircuitLatchSystem(Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
     this.crystal = new CrystalPayload(Game.LOGICAL_WIDTH / 2, 135);
+    this.beam = new TiltingBeam(Game.LOGICAL_WIDTH / 2, 340);
     this.player = new Player(
       Game.LOGICAL_WIDTH / 2,
       Game.LOGICAL_HEIGHT / 2
@@ -1283,6 +1382,7 @@ class Game {
 
       this.bimetallic.update(dt, this.heatSystem.temperature);
       this.circuit.update(dt);
+      this.beam.update(dt, this.player.x, this.player.y);
       this.crystal.update(
         dt,
         { width: Game.LOGICAL_WIDTH, height: Game.LOGICAL_HEIGHT },
@@ -1352,6 +1452,7 @@ class Game {
     if (this.state === "playing") {
       this.heatSystem.render(ctx, Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
       this.circuit.render(ctx, this.player.x, this.player.y);
+      this.beam.render(ctx);
       this.crystal.render(ctx, this.player.x, this.player.y);
       this.bimetallic.render(ctx);
       const nearest = this.getNearestShard();
