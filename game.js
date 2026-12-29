@@ -1571,7 +1571,7 @@ class Game {
     if (nextState === "victory" && this.victoryStats) {
       this.victoryStats.textContent = `Level ${this.level} Cleared — Score: ${this.score}`;
       if (this.nextLevelBtn) {
-        this.nextLevelBtn.classList.toggle("hidden", this.level >= 4);
+        this.nextLevelBtn.classList.toggle("hidden", this.level >= 5);
       }
     }
     if (nextState === "gameover" && this.gameOverStats) {
@@ -1883,6 +1883,43 @@ class Game {
       this.beam = new TiltingBeam(cx, 360, 190);
       this.crystal = new CrystalPayload(cx, 110);
       this.objective = "Level 4 (Bimetallic Labyrinth): Dodge moving pillars, align & latch";
+    } else if (levelNum === 5) {
+      this.levelName = "Kaleido Master Vault";
+      const cx = Game.LOGICAL_WIDTH / 2;
+      const cy = Game.LOGICAL_HEIGHT / 2;
+      this.heatSystem = new HeatSystem(55);
+      this.shards = [
+        new SymmetryShard(105, 110, 8, 0),
+        new SymmetryShard(220, 150, 5, Math.PI / 5),
+        new SymmetryShard(105, 250, 10, Math.PI / 10),
+        new SymmetryShard(220, 340, 6, 0),
+        new SymmetryShard(105, 420, 3, Math.PI / 6),
+        new SymmetryShard(Game.LOGICAL_WIDTH - 105, 110, 8, Math.PI / 8),
+        new SymmetryShard(Game.LOGICAL_WIDTH - 220, 150, 5, 0),
+        new SymmetryShard(Game.LOGICAL_WIDTH - 105, 250, 10, 0),
+        new SymmetryShard(Game.LOGICAL_WIDTH - 220, 340, 6, Math.PI / 6),
+        new SymmetryShard(Game.LOGICAL_WIDTH - 105, 420, 3, 0),
+      ];
+      this.circuit = new CircuitLatchSystem(Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
+      this.circuit.nodes = [
+        { x: 100, y: Game.LOGICAL_HEIGHT - 80, connected: false },
+        { x: 200, y: Game.LOGICAL_HEIGHT - 80, connected: false },
+        { x: 300, y: Game.LOGICAL_HEIGHT - 80, connected: false },
+        { x: 390, y: Game.LOGICAL_HEIGHT - 80, connected: false },
+        { x: Game.LOGICAL_WIDTH - 390, y: Game.LOGICAL_HEIGHT - 80, connected: false },
+        { x: Game.LOGICAL_WIDTH - 300, y: Game.LOGICAL_HEIGHT - 80, connected: false },
+        { x: Game.LOGICAL_WIDTH - 200, y: Game.LOGICAL_HEIGHT - 80, connected: false },
+        { x: Game.LOGICAL_WIDTH - 100, y: Game.LOGICAL_HEIGHT - 80, connected: false },
+      ];
+      this.obstacles = [
+        { x: cx - 140, y: cy - 90, baseX: cx - 140, baseY: cy - 90, ampX: 0, ampY: 75, speed: 2.1, radius: 18 },
+        { x: cx + 140, y: cy - 90, baseX: cx + 140, baseY: cy - 90, ampX: 0, ampY: 75, speed: -2.1, radius: 18 },
+        { x: cx - 70, y: cy + 20, baseX: cx - 70, baseY: cy + 20, ampX: 60, ampY: 0, speed: 1.7, radius: 18 },
+        { x: cx + 70, y: cy + 20, baseX: cx + 70, baseY: cy + 20, ampX: 60, ampY: 0, speed: -1.7, radius: 18 },
+      ];
+      this.beam = new TiltingBeam(cx, 365, 170);
+      this.crystal = new CrystalPayload(cx, 105);
+      this.objective = "FINAL: Kaleido Master Vault — Align 10 shards, 8 circuits & balance!";
     }
   }
 
@@ -1927,6 +1964,12 @@ class Game {
         this.vaultComplete = true;
         this.score += 4000;
         this.objective = "Bimetallic Labyrinth Complete! +4000 pts!";
+      }
+    } else if (this.level === 5) {
+      if (shardsDone && circuitDone && beamBalanced) {
+        this.vaultComplete = true;
+        this.score += 5000;
+        this.objective = "Kaleido Master Vault Complete! +5000 pts — Mastered!";
       }
     }
   }
