@@ -387,6 +387,133 @@ class SymmetryShard {
 }
 
 /**
+ * Simulates a bimetallic strip that bends with temperature using spring-damper
+ * physics, driving a connected mechanical linkage and pivot gear.
+ */
+class BimetallicMechanism {
+  constructor(x, y, length = 110) {
+    this.anchorX = x;
+    this.anchorY = y;
+    this.length = length;
+    this.segments = 14;
+    this.bend = 0; // current curvature
+    this.bendVelocity = 0;
+    this.stiffness = 38;
+    this.damping = 5.5;
+    this.tipX = x + length;
+    this.tipY = y;
+    this.gearAngle = 0;
+  }
+
+  update(dt, temperature) {
+    // Map temperature (0..100) to target curvature (-0.45..0.95 rad)
+    const normalized = (temperature - 25) / 75;
+    const targetBend = normalized * 0.85;
+
+    // Spring-damper physics for realistic mechanical flex
+    const force = (targetBend - this.bend) * this.stiffness;
+    this.bendVelocity += (force - this.bendVelocity * this.damping) * dt;
+    this.bend += this.bendVelocity * dt;
+
+    // Drive connected gear proportionally to tip deflection
+    this.gearAngle = this.bend * 2.4;
+  }
+
+  render(ctx) {
+    const segLen = this.length / this.segments;
+    const points = [{ x: this.anchorX, y: this.anchorY }];
+    let cx = this.anchorX;
+    let cy = this.anchorY;
+    let angle = -Math.PI / 2; // pointing upward from anchor
+
+    for (let i = 1; i <= this.segments; i++) {
+      angle += (this.bend / this.segments) * 1.4;
+      cx += Math.cos(angle) * segLen;
+      cy += Math.sin(angle) * segLen;
+      points.push({ x: cx, y: cy });
+    }
+
+    this.tipX = cx;
+    this.tipY = cy;
+
+    ctx.save();
+
+    // Connected mechanical linkage rod from tip to pivot gear
+    const gearX = this.anchorX + 95;
+    const gearY = this.anchorY - 65;
+    const crankX = gearX + Math.cos(this.gearAngle) * 20;
+    const crankY = gearY + Math.sin(this.gearAngle) * 20;
+
+    ctx.strokeStyle = "rgba(224, 159, 125, 0.65)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(this.tipX, this.tipY);
+    ctx.lineTo(crankX, crankY);
+    ctx.stroke();
+
+    // Connected pivot gear
+    this.renderPivotGear(ctx, gearX, gearY, 24, 8, this.gearAngle);
+
+    // Outer high-expansion layer (Rose Gold)
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#e09f7d";
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    points.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.stroke();
+
+    // Inner low-expansion layer (Amethyst Steel)
+    ctx.strokeStyle = "#6a2c91";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    points.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x + 2, p.y) : ctx.lineTo(p.x + 2, p.y)));
+    ctx.stroke();
+
+    // Anchor mount & tip rivet
+    ctx.fillStyle = "#fbbf24";
+    ctx.beginPath();
+    ctx.arc(this.anchorX, this.anchorY, 6, 0, Math.PI * 2);
+    ctx.arc(this.tipX, this.tipY, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  renderPivotGear(ctx, cx, cy, radius, teeth, angle) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    ctx.strokeStyle = "#fbbf24";
+    ctx.fillStyle = "rgba(28, 15, 36, 0.85)";
+    ctx.lineWidth = 2;
+
+    const innerR = radius * 0.75;
+    ctx.beginPath();
+    for (let i = 0; i < teeth; i++) {
+      const a0 = (i / teeth) * Math.PI * 2;
+      const a1 = ((i + 0.4) / teeth) * Math.PI * 2;
+      const a2 = ((i + 0.6) / teeth) * Math.PI * 2;
+      const a3 = ((i + 0.9) / teeth) * Math.PI * 2;
+      if (i === 0) ctx.moveTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+      else ctx.lineTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+      ctx.lineTo(Math.cos(a1) * radius, Math.sin(a1) * radius);
+      ctx.lineTo(Math.cos(a2) * radius, Math.sin(a2) * radius);
+      ctx.lineTo(Math.cos(a3) * innerR, Math.sin(a3) * innerR);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, 5, 0, Math.PI * 2);
+    ctx.fillStyle = "#e09f7d";
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+/**
  * Renders the stained glass rose windows, geometric patterns,
  * mechanical gears, and lighting/shadows.
  */
@@ -602,6 +729,7 @@ class Game {
     this.input = new InputHandler(canvas, Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
     this.assets = new AssetManager();
     this.environment = new Environment(Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
+    this.bimetallic = new BimetallicMechanism(84, Game.LOGICAL_HEIGHT - 120);
     this.player = new Player(
       Game.LOGICAL_WIDTH / 2,
       Game.LOGICAL_HEIGHT / 2
@@ -791,6 +919,12 @@ class Game {
     }
     if (this.state === "playing") {
       this.elapsedTime += dt;
+
+      // Thermal controls: H to heat, C to cool, gentle ambient drift
+      if (this.input.isDown("KeyH")) this.heat = Math.min(100, this.heat + 35 * dt);
+      if (this.input.isDown("KeyC")) this.heat = Math.max(0, this.heat - 35 * dt);
+      this.bimetallic.update(dt, this.heat);
+
       this.player.update(dt, this.input, {
         width: Game.LOGICAL_WIDTH,
         height: Game.LOGICAL_HEIGHT,
@@ -830,6 +964,7 @@ class Game {
 
     this.renderEnvironment(ctx);
     if (this.state === "playing") {
+      this.bimetallic.render(ctx);
       const nearest = this.getNearestShard();
       for (const shard of this.shards) {
         shard.render(ctx, shard === nearest);
