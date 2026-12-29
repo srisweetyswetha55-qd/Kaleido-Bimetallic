@@ -37,7 +37,7 @@ class Player {
     this.y = y;
     this.size = size;
     this.speed = 260; // pixels per second
-    this.color = "#58a6ff";
+    this.color = "#e09f7d";
   }
 
   update(dt, input, bounds) {
@@ -65,8 +65,220 @@ class Player {
   }
 
   render(ctx) {
+    ctx.save();
+    // Soft drop shadow
+    ctx.fillStyle = "rgba(18, 9, 24, 0.55)";
+    ctx.fillRect(this.x + 4, this.y + 6, this.size, this.size);
+
+    // Bimetallic body with rose gold & amber trim
     ctx.fillStyle = this.color;
     ctx.fillRect(this.x, this.y, this.size, this.size);
+    ctx.strokeStyle = "#fbbf24";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(this.x + 1, this.y + 1, this.size - 2, this.size - 2);
+    ctx.restore();
+  }
+}
+
+/**
+ * Renders the stained glass rose windows, geometric patterns,
+ * mechanical gears, and lighting/shadows.
+ */
+class Environment {
+  constructor(width, height) {
+    this.width = width;
+    this.height = height;
+    this.time = 0;
+    this.palette = {
+      darkPlum: "#1c0f24",
+      deepPlum: "#120918",
+      royalAmethyst: "#6a2c91",
+      brightAmethyst: "#9b59b6",
+      amber: "#f59e0b",
+      warmAmber: "#fbbf24",
+      roseGold: "#e09f7d",
+      copperRose: "#c97b63",
+    };
+  }
+
+  update(dt) {
+    this.time += dt;
+  }
+
+  render(ctx) {
+    this.renderBackdrop(ctx);
+    this.renderGeometricPattern(ctx);
+    this.renderRoseWindow(ctx, this.width / 2, this.height / 2, 190, 12, 0.08);
+    this.renderRoseWindow(ctx, 130, 110, 75, 8, -0.14);
+    this.renderRoseWindow(ctx, this.width - 130, 110, 75, 8, 0.14);
+    this.renderMechanicalDecorations(ctx);
+    this.renderLightingAndShadows(ctx);
+  }
+
+  renderBackdrop(ctx) {
+    const grad = ctx.createRadialGradient(
+      this.width / 2,
+      this.height / 2,
+      40,
+      this.width / 2,
+      this.height / 2,
+      this.width * 0.65
+    );
+    grad.addColorStop(0, "#2b1638");
+    grad.addColorStop(0.55, this.palette.darkPlum);
+    grad.addColorStop(1, this.palette.deepPlum);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, this.width, this.height);
+  }
+
+  renderGeometricPattern(ctx) {
+    const step = 48;
+    ctx.save();
+    ctx.strokeStyle = "rgba(224, 159, 125, 0.06)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+
+    for (let x = 0; x <= this.width; x += step) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, this.height);
+    }
+    for (let y = 0; y <= this.height; y += step) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(this.width, y);
+    }
+    // Subtle diamond lattice
+    for (let x = -this.height; x < this.width + this.height; x += step * 2) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + this.height, this.height);
+      ctx.moveTo(x + this.height, 0);
+      ctx.lineTo(x, this.height);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  renderRoseWindow(ctx, cx, cy, radius, petals, rotSpeed) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(this.time * rotSpeed);
+
+    // Outer stained-glass glow
+    const glow = ctx.createRadialGradient(0, 0, radius * 0.2, 0, 0, radius * 1.15);
+    glow.addColorStop(0, "rgba(245, 158, 11, 0.16)");
+    glow.addColorStop(0.5, "rgba(106, 44, 145, 0.18)");
+    glow.addColorStop(1, "rgba(18, 9, 24, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 1.15, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Petals
+    for (let i = 0; i < petals; i++) {
+      const angle = (i / petals) * Math.PI * 2;
+      ctx.save();
+      ctx.rotate(angle);
+
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(radius * 0.35, -radius * 0.24, radius * 0.92, 0);
+      ctx.quadraticCurveTo(radius * 0.35, radius * 0.24, 0, 0);
+
+      ctx.fillStyle =
+        i % 2 === 0
+          ? "rgba(106, 44, 145, 0.35)"
+          : "rgba(245, 158, 11, 0.22)";
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(224, 159, 125, 0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Concentric tracery rings
+    const rings = [0.35, 0.65, 0.95];
+    for (const r of rings) {
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * r, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(201, 123, 99, 0.5)";
+      ctx.lineWidth = r === 0.95 ? 3 : 1.5;
+      ctx.stroke();
+    }
+
+    // Center amber jewel
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.14, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(251, 191, 36, 0.45)";
+    ctx.fill();
+    ctx.strokeStyle = this.palette.roseGold;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  renderMechanicalDecorations(ctx) {
+    this.renderGear(ctx, 56, this.height - 56, 44, 10, this.time * 0.35, this.palette.copperRose);
+    this.renderGear(ctx, 122, this.height - 34, 26, 8, -this.time * 0.58, this.palette.amber);
+    this.renderGear(ctx, this.width - 56, this.height - 56, 44, 10, -this.time * 0.35, this.palette.copperRose);
+    this.renderGear(ctx, this.width - 122, this.height - 34, 26, 8, this.time * 0.58, this.palette.amber);
+  }
+
+  renderGear(ctx, cx, cy, radius, teeth, angle, color) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    ctx.globalAlpha = 0.45;
+    ctx.strokeStyle = color;
+    ctx.fillStyle = "rgba(28, 15, 36, 0.7)";
+    ctx.lineWidth = 2;
+
+    const innerR = radius * 0.78;
+    const outerR = radius;
+    ctx.beginPath();
+    for (let i = 0; i < teeth; i++) {
+      const a0 = (i / teeth) * Math.PI * 2;
+      const a1 = ((i + 0.35) / teeth) * Math.PI * 2;
+      const a2 = ((i + 0.5) / teeth) * Math.PI * 2;
+      const a3 = ((i + 0.85) / teeth) * Math.PI * 2;
+
+      if (i === 0) ctx.moveTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+      else ctx.lineTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+
+      ctx.lineTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
+      ctx.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
+      ctx.lineTo(Math.cos(a3) * innerR, Math.sin(a3) * innerR);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner hub
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.3, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  renderLightingAndShadows(ctx) {
+    // Vignette shadow around edges
+    const vignette = ctx.createRadialGradient(
+      this.width / 2,
+      this.height / 2,
+      this.height * 0.32,
+      this.width / 2,
+      this.height / 2,
+      this.width * 0.68
+    );
+    vignette.addColorStop(0, "rgba(18, 9, 24, 0)");
+    vignette.addColorStop(1, "rgba(12, 5, 16, 0.72)");
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, this.width, this.height);
+
+    // Subtle rose-gold inner frame
+    ctx.strokeStyle = "rgba(224, 159, 125, 0.25)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(8, 8, this.width - 16, this.height - 16);
   }
 }
 
@@ -82,6 +294,7 @@ class Game {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.input = new InputHandler();
+    this.environment = new Environment(Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
     this.player = new Player(
       Game.LOGICAL_WIDTH / 2 - 16,
       Game.LOGICAL_HEIGHT / 2 - 16
@@ -120,6 +333,7 @@ class Game {
   }
 
   update(dt) {
+    this.environment.update(dt);
     this.player.update(dt, this.input, {
       width: Game.LOGICAL_WIDTH,
       height: Game.LOGICAL_HEIGHT,
@@ -136,30 +350,14 @@ class Game {
   }
 
   renderEnvironment(ctx) {
-    const w = Game.LOGICAL_WIDTH;
-    const h = Game.LOGICAL_HEIGHT;
-    const step = Game.GRID_SIZE;
-
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-
-    for (let x = step; x < w; x += step) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, h);
-    }
-    for (let y = step; y < h; y += step) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(w, y);
-    }
-    ctx.stroke();
+    this.environment.render(ctx);
   }
 
   renderHUD(ctx) {
-    ctx.fillStyle = "#8b949e";
+    ctx.fillStyle = "#f3c1a6";
     ctx.font = "14px monospace";
-    ctx.fillText(`FPS: ${this.fps}`, 14, 24);
-    ctx.fillText("Move: WASD / Arrow Keys", 14, 44);
+    ctx.fillText(`FPS: ${this.fps}`, 18, 28);
+    ctx.fillText("Move: WASD / Arrow Keys", 18, 48);
   }
 }
 
