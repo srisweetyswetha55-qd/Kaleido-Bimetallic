@@ -1571,7 +1571,7 @@ class Game {
     if (nextState === "victory" && this.victoryStats) {
       this.victoryStats.textContent = `Level ${this.level} Cleared — Score: ${this.score}`;
       if (this.nextLevelBtn) {
-        this.nextLevelBtn.classList.toggle("hidden", this.level >= 2);
+        this.nextLevelBtn.classList.toggle("hidden", this.level >= 3);
       }
     }
     if (nextState === "gameover" && this.gameOverStats) {
@@ -1809,6 +1809,40 @@ class Game {
       ];
       this.beam = new TiltingBeam(cx, 340, 240);
       this.objective = "Level 2 (Dual Target): Align 6 split-lane shards & dual circuits";
+    } else if (levelNum === 3) {
+      this.levelName = "Fractured Symmetry";
+      const cx = Game.LOGICAL_WIDTH / 2;
+      const cy = Game.LOGICAL_HEIGHT / 2;
+      // 8 shards with complex symmetry axes (3, 4, 5, 6, 8)
+      this.shards = [
+        new SymmetryShard(130, 120, 5, 0),
+        new SymmetryShard(230, 210, 8, Math.PI / 8),
+        new SymmetryShard(130, 320, 3, Math.PI / 6),
+        new SymmetryShard(230, 420, 6, 0),
+        new SymmetryShard(Game.LOGICAL_WIDTH - 130, 120, 5, Math.PI / 5),
+        new SymmetryShard(Game.LOGICAL_WIDTH - 230, 210, 8, 0),
+        new SymmetryShard(Game.LOGICAL_WIDTH - 130, 320, 3, 0),
+        new SymmetryShard(Game.LOGICAL_WIDTH - 230, 420, 6, Math.PI / 6),
+      ];
+      // Multiple circuit latches (6 terminal nodes)
+      this.circuit = new CircuitLatchSystem(Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
+      this.circuit.nodes = [
+        { x: 120, y: Game.LOGICAL_HEIGHT - 85, connected: false },
+        { x: 240, y: Game.LOGICAL_HEIGHT - 85, connected: false },
+        { x: 360, y: Game.LOGICAL_HEIGHT - 85, connected: false },
+        { x: Game.LOGICAL_WIDTH - 360, y: Game.LOGICAL_HEIGHT - 85, connected: false },
+        { x: Game.LOGICAL_WIDTH - 240, y: Game.LOGICAL_HEIGHT - 85, connected: false },
+        { x: Game.LOGICAL_WIDTH - 120, y: Game.LOGICAL_HEIGHT - 85, connected: false },
+      ];
+      // Split-lane divider obstacles
+      this.obstacles = [
+        { x: cx, y: cy - 130, radius: 18 },
+        { x: cx, y: cy, radius: 22 },
+        { x: cx, y: cy + 130, radius: 18 },
+      ];
+      this.beam = new TiltingBeam(cx, 355, 220);
+      this.crystal = new CrystalPayload(cx, 115);
+      this.objective = "Level 3 (Fractured Symmetry): Align 8 shards, 6 circuits & balance";
     }
   }
 
@@ -1841,6 +1875,12 @@ class Game {
         this.vaultComplete = true;
         this.score += 2000;
         this.objective = "Dual Target Vault Complete! +2000 pts!";
+      }
+    } else if (this.level === 3) {
+      if (shardsDone && circuitDone && beamBalanced) {
+        this.vaultComplete = true;
+        this.score += 3000;
+        this.objective = "Fractured Symmetry Complete! +3000 pts!";
       }
     }
   }
