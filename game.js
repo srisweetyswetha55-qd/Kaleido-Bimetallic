@@ -74,16 +74,30 @@ class Player {
  * Main game controller managing the loop, state, and rendering.
  */
 class Game {
+  static LOGICAL_WIDTH = 960;
+  static LOGICAL_HEIGHT = 540;
+  static GRID_SIZE = 48;
+
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.input = new InputHandler();
     this.player = new Player(
-      canvas.width / 2 - 16,
-      canvas.height / 2 - 16
+      Game.LOGICAL_WIDTH / 2 - 16,
+      Game.LOGICAL_HEIGHT / 2 - 16
     );
     this.lastTime = 0;
     this.fps = 0;
+
+    this.setupCanvas();
+    window.addEventListener("resize", () => this.setupCanvas());
+  }
+
+  setupCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.canvas.width = Game.LOGICAL_WIDTH * dpr;
+    this.canvas.height = Game.LOGICAL_HEIGHT * dpr;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   start() {
@@ -107,17 +121,38 @@ class Game {
 
   update(dt) {
     this.player.update(dt, this.input, {
-      width: this.canvas.width,
-      height: this.canvas.height,
+      width: Game.LOGICAL_WIDTH,
+      height: Game.LOGICAL_HEIGHT,
     });
   }
 
   render() {
-    const { ctx, canvas } = this;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const { ctx } = this;
+    ctx.clearRect(0, 0, Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
 
+    this.renderEnvironment(ctx);
     this.player.render(ctx);
     this.renderHUD(ctx);
+  }
+
+  renderEnvironment(ctx) {
+    const w = Game.LOGICAL_WIDTH;
+    const h = Game.LOGICAL_HEIGHT;
+    const step = Game.GRID_SIZE;
+
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+
+    for (let x = step; x < w; x += step) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+    }
+    for (let y = step; y < h; y += step) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+    }
+    ctx.stroke();
   }
 
   renderHUD(ctx) {
