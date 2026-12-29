@@ -953,6 +953,85 @@ class TiltingBeam {
 }
 
 /**
+ * Handles collision detection and responses between player, shards,
+ * crystal payload, tilting beam, obstacles, and chamber boundaries.
+ */
+class CollisionSystem {
+  static resolveCircleCircle(a, rA, b, rB, pushB = false) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const dist = Math.hypot(dx, dy);
+    const minDist = rA + rB;
+    if (dist === 0 || dist >= minDist) return false;
+
+    const nx = dx / dist;
+    const ny = dy / dist;
+    const overlap = minDist - dist;
+
+    if (pushB) {
+      a.x -= nx * overlap * 0.5;
+      a.y -= ny * overlap * 0.5;
+      b.x += nx * overlap * 0.5;
+      b.y += ny * overlap * 0.5;
+      if (typeof b.vx === "number" && typeof b.vy === "number") {
+        b.vx += nx * 45;
+        b.vy += ny * 45;
+      }
+    } else {
+      a.x -= nx * overlap;
+      a.y -= ny * overlap;
+    }
+    return true;
+  }
+
+  static resolveCircleRotatedBeam(entity, radius, beam) {
+    const cos = Math.cos(-beam.angle);
+    const sin = Math.sin(-beam.angle);
+    const dx = entity.x - beam.x;
+    const dy = entity.y - beam.y;
+
+    // Transform into beam-local space
+    const localX = dx * cos - dy * sin;
+    const localY = dx * sin + dy * cos;
+
+    const halfW = beam.width / 2;
+    const halfH = 6;
+    const closestX = Math.max(-halfW, Math.min(halfW, localX));
+    const closestY = Math.max(-halfH, Math.min(halfH, localY));
+
+    const distX = localX - closestX;
+    const distY = localY - closestY;
+    const distSq = distX * distX + distY * distY;
+
+    if (distSq >= radius * radius || distSq === 0) return false;
+
+    const dist = Math.sqrt(distSq);
+    const overlap = radius - dist;
+    const lnx = distX / dist;
+    const lny = distY / dist;
+
+    // Transform normal back to world space
+    const wCos = Math.cos(beam.angle);
+    const wSin = Math.sin(beam.angle);
+    const nx = lnx * wCos - lny * wSin;
+    const ny = lnx * wSin + lny * wCos;
+
+    entity.x += nx * overlap;
+    entity.y += ny * overlap;
+
+    if (typeof entity.vy === "number" && ny < -0.5 && entity.vy > 0) {
+      entity.vy *= -0.25;
+    }
+    return true;
+  }
+
+  static clampBounds(entity, radius, width, height, margin = 12) {
+    entity.x = Math.max(margin + radius, Math.min(width - margin - radius, entity.x));
+    entity.y = Math.max(margin + radius, Math.min(height - margin - radius, entity.y));
+  }
+}
+
+/**
  * Renders the stained glass rose windows, geometric patterns,
  * mechanical gears, and lighting/shadows.
  */
@@ -1172,6 +1251,10 @@ class Game {
     this.circuit = new CircuitLatchSystem(Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
     this.crystal = new CrystalPayload(Game.LOGICAL_WIDTH / 2, 135);
     this.beam = new TiltingBeam(Game.LOGICAL_WIDTH / 2, 340);
+    this.obstacles = [
+      { x: 160, y: Game.LOGICAL_HEIGHT / 2, radius: 18 },
+      { x: Game.LOGICAL_WIDTH - 160, y: Game.LOGICAL_HEIGHT / 2, radius: 18 },
+    ];
     this.player = new Player(
       Game.LOGICAL_WIDTH / 2,
       Game.LOGICAL_HEIGHT / 2
@@ -1397,6 +1480,21 @@ class Game {
         height: Game.LOGICAL_HEIGHT,
       });
 
+      // Collision detection & responses
+      const playerRadius = this.player.size * 0.45;
+      for (const shard of this.shards) {
+        CollisionSystem.resolveCircleCircle(this.player, playerRadius, shard, shard.radius * 0.85, false);
+      }
+      for (const obs of this.obstacles) {
+        CollisionSystem.resolveCircleCircle(this.player, playerRadius, obs, obs.radius, false);
+        CollisionSystem.resolveCircleCircle(this.crystal, this.crystal.radius, obs, obs.radius, false);
+      }
+      CollisionSystem.resolveCircleCircle(this.player, playerRadius, this.crystal, this.crystal.radius, true);
+      CollisionSystem.resolveCircleRotatedBeam(this.player, playerRadius, this.beam);
+      CollisionSystem.resolveCircleRotatedBeam(this.crystal, this.crystal.radius, this.beam);
+      CollisionSystem.clampBounds(this.player, playerRadius, Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
+      CollisionSystem.clampBounds(this.crystal, this.crystal.radius, Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
+
       for (const shard of this.shards) {
         shard.update(dt);
       }
@@ -1452,6 +1550,7 @@ class Game {
     if (this.state === "playing") {
       this.heatSystem.render(ctx, Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
       this.circuit.render(ctx, this.player.x, this.player.y);
+      this.renderObstacles(ctx);
       this.beam.render(ctx);
       this.crystal.render(ctx, this.player.x, this.player.y);
       this.bimetallic.render(ctx);
@@ -1468,6 +1567,25 @@ class Game {
 
   renderEnvironment(ctx) {
     this.environment.render(ctx);
+  }
+
+  renderObstacles(ctx) {
+    for (const obs of this.obstacles) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(obs.x, obs.y, obs.radius, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(43, 22, 56, 0.9)";
+      ctx.fill();
+      ctx.strokeStyle = "#c97b63";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(obs.x, obs.y, obs.radius * 0.4, 0, Math.PI * 2);
+      ctx.fillStyle = "#6a2c91";
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   renderHUD(ctx) {
