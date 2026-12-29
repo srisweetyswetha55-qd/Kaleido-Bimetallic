@@ -243,6 +243,8 @@ class HeatSystem {
     }
   }
 }
+/**
+ * Organizes and loads image/sprite assets with loading state tracking
  * and graceful fallback handling for missing assets.
  */
 class AssetManager {
