@@ -1,7 +1,111 @@
 "use strict";
 
 /**
- * Organizes and loads image/sprite assets with loading state tracking
+ * Tracks chamber temperature, exact heat thresholds, activation events,
+ * and heat-based visual effects (shimmer & rising embers).
+ */
+class HeatSystem {
+  static THRESHOLDS = {
+    COLD: 0,
+    OPTIMAL: 30,
+    CRITICAL: 70,
+    OVERHEAT: 90,
+  };
+
+  constructor(initialTemp = 24) {
+    this.temperature = initialTemp;
+    this.state = this.computeState(initialTemp);
+    this.embers = [];
+    this.flashTimer = 0;
+  }
+
+  computeState(temp) {
+    if (temp >= HeatSystem.THRESHOLDS.OVERHEAT) return "OVERHEAT";
+    if (temp >= HeatSystem.THRESHOLDS.CRITICAL) return "CRITICAL";
+    if (temp >= HeatSystem.THRESHOLDS.OPTIMAL) return "OPTIMAL";
+    return "COLD";
+  }
+
+  update(dt, input, width, height, onThresholdChange) {
+    if (input.isDown("KeyH")) {
+      this.temperature = Math.min(100, this.temperature + 35 * dt);
+    } else if (input.isDown("KeyC")) {
+      this.temperature = Math.max(0, this.temperature - 35 * dt);
+    } else {
+      // Gentle ambient drift toward 24°
+      this.temperature += (24 - this.temperature) * 0.15 * dt;
+    }
+
+    const nextState = this.computeState(this.temperature);
+    if (nextState !== this.state) {
+      const prev = this.state;
+      this.state = nextState;
+      this.flashTimer = 0.45;
+      if (onThresholdChange) onThresholdChange(prev, nextState);
+    }
+
+    if (this.flashTimer > 0) {
+      this.flashTimer = Math.max(0, this.flashTimer - dt);
+    }
+
+    // Spawn rising embers when CRITICAL or OVERHEAT
+    if (this.state === "CRITICAL" || this.state === "OVERHEAT") {
+      const spawnRate = this.state === "OVERHEAT" ? 0.35 : 0.14;
+      if (Math.random() < spawnRate) {
+        this.embers.push({
+          x: Math.random() * width,
+          y: height + 6,
+          vy: -(40 + Math.random() * 70),
+          vx: (Math.random() - 0.5) * 24,
+          size: 1.5 + Math.random() * 2.5,
+          life: 1,
+        });
+      }
+    }
+
+    for (let i = this.embers.length - 1; i >= 0; i--) {
+      const e = this.embers[i];
+      e.x += e.vx * dt;
+      e.y += e.vy * dt;
+      e.life -= 0.45 * dt;
+      if (e.life <= 0 || e.y < -10) {
+        this.embers.splice(i, 1);
+      }
+    }
+  }
+
+  render(ctx, width, height) {
+    // Heat-based screen tint
+    if (this.state === "OVERHEAT") {
+      ctx.fillStyle = "rgba(239, 68, 68, 0.12)";
+      ctx.fillRect(0, 0, width, height);
+    } else if (this.state === "CRITICAL") {
+      ctx.fillStyle = "rgba(245, 158, 11, 0.08)";
+      ctx.fillRect(0, 0, width, height);
+    } else if (this.state === "COLD") {
+      ctx.fillStyle = "rgba(106, 44, 145, 0.06)";
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    // Threshold activation flash
+    if (this.flashTimer > 0) {
+      ctx.strokeStyle =
+        this.state === "OVERHEAT"
+          ? `rgba(239, 68, 68, ${this.flashTimer})`
+          : `rgba(251, 191, 36, ${this.flashTimer})`;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(10, 10, width - 20, height - 20);
+    }
+
+    // Rising embers
+    for (const e of this.embers) {
+      ctx.fillStyle = `rgba(251, 191, 36, ${e.life * 0.85})`;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, e.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
  * and graceful fallback handling for missing assets.
  */
 class AssetManager {
@@ -747,7 +851,7 @@ class Game {
     this.level = 1;
     this.score = 0;
     this.elapsedTime = 0;
-    this.heat = 24;
+    this.heatSystem = new HeatSystem(24);
     this.crystalStability = 100;
     this.objective = "Stabilize the rose core & collect bimetallic shards";
 
@@ -839,8 +943,8 @@ class Game {
     this.hud.score.textContent = String(this.score).padStart(5, "0");
     this.hud.timer.textContent = `${mins}:${secs}`;
 
-    const heatVal = Math.max(0, Math.min(100, Math.round(this.heat)));
-    this.hud.heatText.textContent = `${heatVal}%`;
+    const heatVal = Math.max(0, Math.min(100, Math.round(this.heatSystem.temperature)));
+    this.hud.heatText.textContent = `${heatVal}% (${this.heatSystem.state})`;
     this.hud.heatBar.style.width = `${heatVal}%`;
 
     const stabVal = Math.max(0, Math.min(100, Math.round(this.crystalStability)));
@@ -920,10 +1024,25 @@ class Game {
     if (this.state === "playing") {
       this.elapsedTime += dt;
 
-      // Thermal controls: H to heat, C to cool, gentle ambient drift
-      if (this.input.isDown("KeyH")) this.heat = Math.min(100, this.heat + 35 * dt);
-      if (this.input.isDown("KeyC")) this.heat = Math.max(0, this.heat - 35 * dt);
-      this.bimetallic.update(dt, this.heat);
+      this.heatSystem.update(
+        dt,
+        this.input,
+        Game.LOGICAL_WIDTH,
+        Game.LOGICAL_HEIGHT,
+        (_prev, next) => {
+          if (next === "OVERHEAT") {
+            this.objective = "WARNING: Overheat! Press C to cool the chamber.";
+          } else if (next === "OPTIMAL") {
+            this.objective = "Optimal thermal resonance! Align symmetry shards.";
+          }
+        }
+      );
+
+      if (this.heatSystem.state === "OVERHEAT") {
+        this.crystalStability = Math.max(0, this.crystalStability - 6 * dt);
+      }
+
+      this.bimetallic.update(dt, this.heatSystem.temperature);
 
       this.player.update(dt, this.input, {
         width: Game.LOGICAL_WIDTH,
@@ -964,6 +1083,7 @@ class Game {
 
     this.renderEnvironment(ctx);
     if (this.state === "playing") {
+      this.heatSystem.render(ctx, Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
       this.bimetallic.render(ctx);
       const nearest = this.getNearestShard();
       for (const shard of this.shards) {
