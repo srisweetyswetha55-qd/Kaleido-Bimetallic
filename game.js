@@ -1422,6 +1422,7 @@ class Game {
     this.objective = "Step 1/4: Align all symmetry shards (Space / Click)";
 
     this.setupCanvas();
+    this.loadProgression();
     this.setupMenu();
     this.setupStateOverlays();
     this.setupHUD();
@@ -1442,7 +1443,9 @@ class Game {
     const menuButtons = document.getElementById("menuButtons");
     const instructionsPanel = document.getElementById("instructionsPanel");
     const settingsPanel = document.getElementById("settingsPanel");
+    const levelsPanel = document.getElementById("levelsPanel");
     const playBtn = document.getElementById("playBtn");
+    const levelsBtn = document.getElementById("levelsBtn");
     const instructionsBtn = document.getElementById("instructionsBtn");
     const settingsBtn = document.getElementById("settingsBtn");
     const animToggle = document.getElementById("animToggle");
@@ -1451,10 +1454,15 @@ class Game {
     this.menuOverlay = mainMenu;
 
     playBtn.addEventListener("click", () => {
-      this.state = "playing";
-      mainMenu.classList.add("hidden");
+      this.loadLevel(this.progression.unlockedLevel);
+      this.setState("playing");
       this.sound.startMusic();
-      this.updateHUDVisibility();
+    });
+
+    levelsBtn.addEventListener("click", () => {
+      this.renderLevelList();
+      menuButtons.classList.add("hidden");
+      levelsPanel.classList.remove("hidden");
     });
 
     instructionsBtn.addEventListener("click", () => {
@@ -1471,6 +1479,7 @@ class Game {
       btn.addEventListener("click", () => {
         instructionsPanel.classList.add("hidden");
         settingsPanel.classList.add("hidden");
+        levelsPanel.classList.add("hidden");
         menuButtons.classList.remove("hidden");
       });
     });
@@ -1569,6 +1578,7 @@ class Game {
       });
     }
     if (nextState === "victory" && this.victoryStats) {
+      this.markLevelComplete(this.level, this.score);
       this.victoryStats.textContent = `Level ${this.level} Cleared — Score: ${this.score}`;
       if (this.nextLevelBtn) {
         this.nextLevelBtn.classList.toggle("hidden", this.level >= 5);
@@ -1578,6 +1588,71 @@ class Game {
       this.gameOverStats.textContent = `Final Score: ${this.score}`;
     }
     this.updateHUDVisibility();
+  }
+
+  loadProgression() {
+    const defaults = { unlockedLevel: 1, completed: [], bestScores: {} };
+    try {
+      const saved = localStorage.getItem("kaleido_bimetallic_progress");
+      this.progression = saved ? { ...defaults, ...JSON.parse(saved) } : defaults;
+    } catch {
+      this.progression = defaults;
+    }
+  }
+
+  saveProgression() {
+    try {
+      localStorage.setItem("kaleido_bimetallic_progress", JSON.stringify(this.progression));
+    } catch {
+      // Ignore storage errors in restricted environments
+    }
+  }
+
+  markLevelComplete(levelNum, score) {
+    if (!this.progression.completed.includes(levelNum)) {
+      this.progression.completed.push(levelNum);
+    }
+    if (levelNum >= this.progression.unlockedLevel && levelNum < 5) {
+      this.progression.unlockedLevel = levelNum + 1;
+    }
+    const prevBest = this.progression.bestScores[levelNum] || 0;
+    if (score > prevBest) {
+      this.progression.bestScores[levelNum] = score;
+    }
+    this.saveProgression();
+  }
+
+  renderLevelList() {
+    const container = document.getElementById("levelList");
+    if (!container) return;
+    const names = [
+      "1. Tutorial Vault",
+      "2. Dual Target Vault",
+      "3. Fractured Symmetry",
+      "4. Bimetallic Labyrinth",
+      "5. Kaleido Master Vault",
+    ];
+    container.innerHTML = "";
+    names.forEach((name, idx) => {
+      const lvl = idx + 1;
+      const unlocked = lvl <= this.progression.unlockedLevel;
+      const cleared = this.progression.completed.includes(lvl);
+      const best = this.progression.bestScores[lvl];
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "level-item";
+      btn.disabled = !unlocked;
+      btn.innerHTML = `<span>${name}</span><span class="level-status">${
+        cleared ? `✓ Cleared (${best || 0})` : unlocked ? "Unlocked" : "Locked"
+      }</span>`;
+      btn.addEventListener("click", () => {
+        this.loadLevel(lvl);
+        this.setState("playing");
+        this.sound.startMusic();
+      });
+      container.appendChild(btn);
+    });
   }
 
   showMenu() {

@@ -66,9 +66,16 @@
 
         <nav id="menuButtons" class="menu-buttons">
           <button id="playBtn" class="menu-btn primary" type="button">Play</button>
+          <button id="levelsBtn" class="menu-btn" type="button">Levels</button>
           <button id="instructionsBtn" class="menu-btn" type="button">Instructions</button>
           <button id="settingsBtn" class="menu-btn" type="button">Settings</button>
         </nav>
+
+        <div id="levelsPanel" class="menu-panel hidden">
+          <h2>Select Vault</h2>
+          <div id="levelList" class="level-list"></div>
+          <button class="menu-btn back-btn" data-back type="button">Back</button>
+        </div>
 
         <div id="instructionsPanel" class="menu-panel hidden">
           <h2>Instructions</h2>
