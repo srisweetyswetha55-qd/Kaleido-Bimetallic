@@ -1,6 +1,143 @@
 "use strict";
 
 /**
+ * Procedural Web Audio API sound engine for ambient music and SFX.
+ */
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+    this.musicPlaying = false;
+    this.musicTimer = null;
+  }
+
+  init() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) this.ctx = new AudioCtx();
+    }
+    if (this.ctx && this.ctx.state === "suspended") {
+      this.ctx.resume();
+    }
+  }
+
+  startMusic() {
+    this.init();
+    if (!this.ctx || this.musicPlaying || this.muted) return;
+    this.musicPlaying = true;
+    const notes = [220, 261.63, 329.63, 392.0]; // A3, C4, E4, G4
+    let step = 0;
+
+    const playPad = () => {
+      if (!this.musicPlaying || this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(notes[step % notes.length], now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.035, now + 0.6);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 2.2);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 2.3);
+      step += 1;
+    };
+
+    playPad();
+    this.musicTimer = setInterval(playPad, 2200);
+  }
+
+  playTone(freq, duration = 0.15, type = "triangle", volume = 0.08) {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  playPulse() {
+    this.playTone(523.25, 0.12, "sine", 0.06);
+  }
+
+  playShardAlign() {
+    this.playTone(659.25, 0.18, "triangle", 0.08);
+    setTimeout(() => this.playTone(880, 0.25, "sine", 0.08), 70);
+  }
+
+  playCircuitNode() {
+    this.playTone(440, 0.1, "square", 0.04);
+  }
+
+  playLatchSuccess() {
+    this.playTone(523.25, 0.2, "triangle", 0.09);
+    setTimeout(() => this.playTone(659.25, 0.2, "triangle", 0.09), 90);
+    setTimeout(() => this.playTone(783.99, 0.35, "sine", 0.1), 180);
+  }
+
+  playLatchFailure() {
+    this.playTone(150, 0.25, "sawtooth", 0.07);
+  }
+}
+
+/**
+ * Lightweight particle system for crystal sparkles and circuit bursts.
+ */
+class ParticleSystem {
+  constructor() {
+    this.particles = [];
+  }
+
+  emit(x, y, count = 12, color = "#fbbf24") {
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const speed = 40 + Math.random() * 90;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        size: 2 + Math.random() * 2.5,
+        life: 1,
+        color,
+      });
+    }
+  }
+
+  update(dt) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= Math.exp(-3 * dt);
+      p.vy *= Math.exp(-3 * dt);
+      p.life -= 1.4 * dt;
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+  }
+
+  render(ctx) {
+    for (const p of this.particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+}
+
+/**
  * Tracks chamber temperature, exact heat thresholds, activation events,
  * and heat-based visual effects (shimmer & rising embers).
  */
@@ -1246,6 +1383,8 @@ class Game {
     this.ctx = canvas.getContext("2d");
     this.input = new InputHandler(canvas, Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
     this.assets = new AssetManager();
+    this.sound = new SoundEngine();
+    this.particles = new ParticleSystem();
     this.environment = new Environment(Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
     this.bimetallic = new BimetallicMechanism(84, Game.LOGICAL_HEIGHT - 120);
     this.circuit = new CircuitLatchSystem(Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
@@ -1307,6 +1446,7 @@ class Game {
     playBtn.addEventListener("click", () => {
       this.state = "playing";
       mainMenu.classList.add("hidden");
+      this.sound.startMusic();
       this.updateHUDVisibility();
     });
 
@@ -1469,6 +1609,7 @@ class Game {
 
       this.bimetallic.update(dt, this.heatSystem.temperature);
       this.circuit.update(dt);
+      this.particles.update(dt);
       this.beam.update(dt, this.player.x, this.player.y);
       this.crystal.update(
         dt,
@@ -1507,9 +1648,11 @@ class Game {
       const clicked = this.input.consumeClick();
       if (clicked || (interactKey && !this.interactLatch)) {
         this.player.triggerPulse();
+        this.sound.playPulse();
         if (Math.hypot(this.crystal.x - this.player.x, this.crystal.y - this.player.y) < 70) {
           this.crystal.activateShield();
           this.crystalStability = Math.min(100, this.crystalStability + 4);
+          this.particles.emit(this.crystal.x, this.crystal.y, 14, "#f3c1a6");
         }
         const circuitResult = this.circuit.tryInteract(
           this.player.x,
@@ -1518,11 +1661,17 @@ class Game {
         );
         if (circuitResult?.type === "node") {
           this.score += 100;
+          this.sound.playCircuitNode();
+          this.particles.emit(this.player.x, this.player.y, 10, "#fbbf24");
         } else if (circuitResult?.type === "latch_success") {
           this.score += 500;
           this.crystalStability = Math.min(100, this.crystalStability + 15);
+          this.sound.playLatchSuccess();
+          this.particles.emit(this.circuit.latchX, this.circuit.latchY, 24, "#fbbf24");
           this.objective = "Circuit latched! Chamber power restored.";
         } else if (circuitResult?.type === "latch_failure") {
+          this.sound.playLatchFailure();
+          this.particles.emit(this.circuit.latchX, this.circuit.latchY, 14, "#ef4444");
           this.objective = "Latch failed! Connect both nodes & avoid Overheat.";
         }
 
@@ -1532,6 +1681,8 @@ class Game {
           if (newlyAligned) {
             this.score += 250;
             this.crystalStability = Math.min(100, this.crystalStability + 5);
+            this.sound.playShardAlign();
+            this.particles.emit(nearest.x, nearest.y, 18, "#fbbf24");
             const remaining = this.shards.filter((s) => !s.aligned).length;
             this.objective =
               remaining === 0
@@ -1653,6 +1804,12 @@ class Game {
         shard.render(ctx, shard === nearest);
       }
       this.player.render(ctx);
+      this.particles.render(ctx);
+      if (this.levelTransitionTimer > 0) {
+        const alpha = Math.min(0.65, (2.5 - this.levelTransitionTimer) * 0.35);
+        ctx.fillStyle = `rgba(18, 9, 24, ${alpha})`;
+        ctx.fillRect(0, 0, Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
+      }
       if (this.showHUD) {
         this.renderHUD(ctx);
       }
