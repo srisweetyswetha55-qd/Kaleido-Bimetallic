@@ -618,6 +618,141 @@ class BimetallicMechanism {
 }
 
 /**
+ * Manages circuit connection points, paths, valid connection detection,
+ * latch activation, and success/failure animations.
+ */
+class CircuitLatchSystem {
+  constructor(width, height) {
+    this.latchX = width / 2;
+    this.latchY = height - 68;
+    this.nodes = [
+      { x: 180, y: height - 90, connected: false },
+      { x: width - 180, y: height - 90, connected: false },
+    ];
+    this.latched = false;
+    this.animState = "idle"; // "idle" | "success" | "failure"
+    this.animTimer = 0;
+  }
+
+  getNearestNode(px, py, maxDist = 56) {
+    let nearest = null;
+    let best = maxDist;
+    for (const node of this.nodes) {
+      if (node.connected) continue;
+      const d = Math.hypot(node.x - px, node.y - py);
+      if (d < best) {
+        best = d;
+        nearest = node;
+      }
+    }
+    return nearest;
+  }
+
+  tryInteract(px, py, heatState) {
+    if (this.latched) return null;
+
+    const node = this.getNearestNode(px, py);
+    if (node) {
+      node.connected = true;
+      return { type: "node" };
+    }
+
+    // Check if player is near the central latch
+    const distToLatch = Math.hypot(this.latchX - px, this.latchY - py);
+    if (distToLatch < 64) {
+      const allConnected = this.nodes.every((n) => n.connected);
+      const validTemp = heatState !== "OVERHEAT";
+      if (allConnected && validTemp) {
+        this.latched = true;
+        this.animState = "success";
+        this.animTimer = 0.9;
+        return { type: "latch_success" };
+      } else {
+        this.animState = "failure";
+        this.animTimer = 0.6;
+        return { type: "latch_failure" };
+      }
+    }
+    return null;
+  }
+
+  update(dt) {
+    if (this.animTimer > 0) {
+      this.animTimer = Math.max(0, this.animTimer - dt);
+      if (this.animTimer === 0 && this.animState === "failure") {
+        this.animState = "idle";
+      }
+    }
+  }
+
+  render(ctx, px, py) {
+    ctx.save();
+
+    // Draw circuit paths from each node to the central latch
+    for (const node of this.nodes) {
+      ctx.beginPath();
+      ctx.moveTo(node.x, node.y);
+      ctx.lineTo((node.x + this.latchX) / 2, this.latchY);
+      ctx.lineTo(this.latchX, this.latchY);
+
+      if (this.animState === "failure" && this.animTimer > 0) {
+        ctx.strokeStyle = `rgba(239, 68, 68, ${0.4 + this.animTimer * 0.6})`;
+        ctx.lineWidth = 3;
+      } else if (node.connected) {
+        ctx.strokeStyle = this.latched ? "#fbbf24" : "rgba(251, 191, 36, 0.75)";
+        ctx.lineWidth = this.latched ? 3.5 : 2.5;
+      } else {
+        ctx.strokeStyle = "rgba(201, 123, 99, 0.35)";
+        ctx.lineWidth = 2;
+      }
+      ctx.stroke();
+
+      // Connection point terminal
+      const near = !node.connected && Math.hypot(node.x - px, node.y - py) < 56;
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, 12, 0, Math.PI * 2);
+      ctx.fillStyle = node.connected ? "rgba(245, 158, 11, 0.45)" : "rgba(43, 22, 56, 0.85)";
+      ctx.fill();
+      ctx.strokeStyle = node.connected ? "#fbbf24" : near ? "#fbbf24" : "#e09f7d";
+      ctx.lineWidth = near ? 2.5 : 1.75;
+      ctx.stroke();
+    }
+
+    // Central Latch Core
+    const nearLatch = !this.latched && Math.hypot(this.latchX - px, this.latchY - py) < 64;
+    const shakeX =
+      this.animState === "failure" && this.animTimer > 0
+        ? Math.sin(this.animTimer * 50) * 4
+        : 0;
+
+    ctx.translate(this.latchX + shakeX, this.latchY);
+
+    if (this.animState === "success" && this.animTimer > 0) {
+      const progress = 1 - this.animTimer / 0.9;
+      ctx.beginPath();
+      ctx.arc(0, 0, 18 + progress * 42, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(251, 191, 36, ${1 - progress})`;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+
+    ctx.beginPath();
+    ctx.arc(0, 0, 18, 0, Math.PI * 2);
+    ctx.fillStyle = this.latched
+      ? "rgba(251, 191, 36, 0.5)"
+      : this.animState === "failure"
+      ? "rgba(239, 68, 68, 0.45)"
+      : "rgba(106, 44, 145, 0.65)";
+    ctx.fill();
+    ctx.strokeStyle = this.latched ? "#fbbf24" : nearLatch ? "#fbbf24" : "#e09f7d";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
+
+/**
  * Renders the stained glass rose windows, geometric patterns,
  * mechanical gears, and lighting/shadows.
  */
@@ -834,6 +969,7 @@ class Game {
     this.assets = new AssetManager();
     this.environment = new Environment(Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
     this.bimetallic = new BimetallicMechanism(84, Game.LOGICAL_HEIGHT - 120);
+    this.circuit = new CircuitLatchSystem(Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
     this.player = new Player(
       Game.LOGICAL_WIDTH / 2,
       Game.LOGICAL_HEIGHT / 2
@@ -1043,6 +1179,7 @@ class Game {
       }
 
       this.bimetallic.update(dt, this.heatSystem.temperature);
+      this.circuit.update(dt);
 
       this.player.update(dt, this.input, {
         width: Game.LOGICAL_WIDTH,
@@ -1057,6 +1194,21 @@ class Game {
       const clicked = this.input.consumeClick();
       if (clicked || (interactKey && !this.interactLatch)) {
         this.player.triggerPulse();
+        const circuitResult = this.circuit.tryInteract(
+          this.player.x,
+          this.player.y,
+          this.heatSystem.state
+        );
+        if (circuitResult?.type === "node") {
+          this.score += 100;
+        } else if (circuitResult?.type === "latch_success") {
+          this.score += 500;
+          this.crystalStability = Math.min(100, this.crystalStability + 15);
+          this.objective = "Circuit latched! Chamber power restored.";
+        } else if (circuitResult?.type === "latch_failure") {
+          this.objective = "Latch failed! Connect both nodes & avoid Overheat.";
+        }
+
         const nearest = this.getNearestShard();
         if (nearest && !nearest.aligned) {
           const newlyAligned = nearest.rotateStep(1);
@@ -1084,6 +1236,7 @@ class Game {
     this.renderEnvironment(ctx);
     if (this.state === "playing") {
       this.heatSystem.render(ctx, Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
+      this.circuit.render(ctx, this.player.x, this.player.y);
       this.bimetallic.render(ctx);
       const nearest = this.getNearestShard();
       for (const shard of this.shards) {
