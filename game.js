@@ -301,9 +301,68 @@ class Game {
     );
     this.lastTime = 0;
     this.fps = 0;
+    this.state = "menu"; // "menu" | "playing"
+    this.animateBackground = true;
+    this.showHUD = true;
 
     this.setupCanvas();
+    this.setupMenu();
     window.addEventListener("resize", () => this.setupCanvas());
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Escape" && this.state === "playing") {
+        this.showMenu();
+      }
+    });
+  }
+
+  setupMenu() {
+    const mainMenu = document.getElementById("mainMenu");
+    const menuButtons = document.getElementById("menuButtons");
+    const instructionsPanel = document.getElementById("instructionsPanel");
+    const settingsPanel = document.getElementById("settingsPanel");
+    const playBtn = document.getElementById("playBtn");
+    const instructionsBtn = document.getElementById("instructionsBtn");
+    const settingsBtn = document.getElementById("settingsBtn");
+    const animToggle = document.getElementById("animToggle");
+    const hudToggle = document.getElementById("hudToggle");
+
+    this.menuOverlay = mainMenu;
+
+    playBtn.addEventListener("click", () => {
+      this.state = "playing";
+      mainMenu.classList.add("hidden");
+    });
+
+    instructionsBtn.addEventListener("click", () => {
+      menuButtons.classList.add("hidden");
+      instructionsPanel.classList.remove("hidden");
+    });
+
+    settingsBtn.addEventListener("click", () => {
+      menuButtons.classList.add("hidden");
+      settingsPanel.classList.remove("hidden");
+    });
+
+    document.querySelectorAll("[data-back]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        instructionsPanel.classList.add("hidden");
+        settingsPanel.classList.add("hidden");
+        menuButtons.classList.remove("hidden");
+      });
+    });
+
+    animToggle.addEventListener("change", (e) => {
+      this.animateBackground = e.target.checked;
+    });
+
+    hudToggle.addEventListener("change", (e) => {
+      this.showHUD = e.target.checked;
+    });
+  }
+
+  showMenu() {
+    this.state = "menu";
+    this.menuOverlay.classList.remove("hidden");
   }
 
   setupCanvas() {
@@ -333,11 +392,15 @@ class Game {
   }
 
   update(dt) {
-    this.environment.update(dt);
-    this.player.update(dt, this.input, {
-      width: Game.LOGICAL_WIDTH,
-      height: Game.LOGICAL_HEIGHT,
-    });
+    if (this.animateBackground) {
+      this.environment.update(dt);
+    }
+    if (this.state === "playing") {
+      this.player.update(dt, this.input, {
+        width: Game.LOGICAL_WIDTH,
+        height: Game.LOGICAL_HEIGHT,
+      });
+    }
   }
 
   render() {
@@ -345,8 +408,12 @@ class Game {
     ctx.clearRect(0, 0, Game.LOGICAL_WIDTH, Game.LOGICAL_HEIGHT);
 
     this.renderEnvironment(ctx);
-    this.player.render(ctx);
-    this.renderHUD(ctx);
+    if (this.state === "playing") {
+      this.player.render(ctx);
+      if (this.showHUD) {
+        this.renderHUD(ctx);
+      }
+    }
   }
 
   renderEnvironment(ctx) {

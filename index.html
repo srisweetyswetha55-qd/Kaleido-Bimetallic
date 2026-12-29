@@ -10,6 +10,41 @@
 <body>
   <main class="game-container">
     <canvas id="gameCanvas" width="960" height="540"></canvas>
+
+    <section id="mainMenu" class="menu-overlay" aria-label="Main Menu">
+      <div class="menu-card">
+        <header class="menu-header">
+          <p class="menu-eyebrow">A Bimetallic Kaleidoscope</p>
+          <h1 class="menu-title">Kaleido Bimetallic</h1>
+        </header>
+
+        <nav id="menuButtons" class="menu-buttons">
+          <button id="playBtn" class="menu-btn primary" type="button">Play</button>
+          <button id="instructionsBtn" class="menu-btn" type="button">Instructions</button>
+          <button id="settingsBtn" class="menu-btn" type="button">Settings</button>
+        </nav>
+
+        <div id="instructionsPanel" class="menu-panel hidden">
+          <h2>Instructions</h2>
+          <p>Use <strong>WASD</strong> or <strong>Arrow Keys</strong> to move through the stained-glass chamber.</p>
+          <p>Press <strong>ESC</strong> at any time to return to the Main Menu.</p>
+          <button class="menu-btn back-btn" data-back type="button">Back</button>
+        </div>
+
+        <div id="settingsPanel" class="menu-panel hidden">
+          <h2>Settings</h2>
+          <label class="setting-row">
+            <span>Animated Background</span>
+            <input id="animToggle" type="checkbox" checked />
+          </label>
+          <label class="setting-row">
+            <span>Show FPS &amp; HUD</span>
+            <input id="hudToggle" type="checkbox" checked />
+          </label>
+          <button class="menu-btn back-btn" data-back type="button">Back</button>
+        </div>
+      </div>
+    </section>
   </main>
 </body>
 </html>
